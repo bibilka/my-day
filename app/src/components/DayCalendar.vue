@@ -1,11 +1,13 @@
 <script setup>
 import { computed, ref } from 'vue';
+import { createDate, formatDate, parseDate } from '../utils/calendarDate';
+
+const selectedDate = defineModel({ type: String, required: true });
 
 const weekdays = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'];
-const today = new Date();
-const visibleMonth = ref(new Date(today.getFullYear(), today.getMonth(), 1));
-const selectedDate = ref(formatDate(today));
-const todayDate = formatDate(today);
+const initialDate = parseDate(selectedDate.value);
+const visibleMonth = ref(createDate(initialDate.getFullYear(), initialDate.getMonth()));
+const todayDate = ref(formatDate());
 
 const monthTitle = computed(() => {
   const month = visibleMonth.value.toLocaleDateString('ru-RU', { month: 'long' });
@@ -17,7 +19,7 @@ const days = computed(() => {
   const year = visibleMonth.value.getFullYear();
   const month = visibleMonth.value.getMonth();
   const offset = (visibleMonth.value.getDay() + 6) % 7;
-  const count = new Date(year, month + 1, 0).getDate();
+  const count = createDate(year, month + 1, 0).getDate();
   const cells = Math.ceil((offset + count) / 7) * 7;
 
   return Array.from({ length: cells }, (_, index) => {
@@ -27,7 +29,7 @@ const days = computed(() => {
       return null;
     }
 
-    const date = new Date(year, month, day);
+    const date = createDate(year, month, day);
 
     return {
       day,
@@ -38,23 +40,20 @@ const days = computed(() => {
   });
 });
 
-function formatDate(date) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-
-  return `${year}-${month}-${day}`;
-}
-
 function changeMonth(offset) {
-  visibleMonth.value = new Date(visibleMonth.value.getFullYear(), visibleMonth.value.getMonth() + offset, 1);
+  const nextMonth = createDate(visibleMonth.value.getFullYear(), visibleMonth.value.getMonth() + offset);
+
+  if (nextMonth.getFullYear() >= 1 && nextMonth.getFullYear() <= 9999) {
+    visibleMonth.value = nextMonth;
+  }
 }
 
 function selectToday() {
   const currentDate = new Date();
 
-  visibleMonth.value = new Date(currentDate.getFullYear(), currentDate.getMonth(), 1);
+  visibleMonth.value = createDate(currentDate.getFullYear(), currentDate.getMonth());
   selectedDate.value = formatDate(currentDate);
+  todayDate.value = selectedDate.value;
 }
 </script>
 

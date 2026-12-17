@@ -6,17 +6,13 @@ import DailyOutlook from './components/DailyOutlook.vue';
 import TarotPanel from './components/TarotPanel.vue';
 import NewsPanel from './components/NewsPanel.vue';
 import ProfileDialog from './components/ProfileDialog.vue';
-import { loadProfile } from './profile/profileStorage';
+import { useUserData } from './storage/useUserData';
+import { formatDate } from './utils/calendarDate';
 
-const initialProfile = loadProfile();
-const profile = ref(initialProfile.profile);
-const profileLoadError = ref(initialProfile.error);
-const profileOpen = ref(!initialProfile.profile);
-
-function onProfileSaved(savedProfile) {
-  profile.value = savedProfile;
-  profileLoadError.value = '';
-}
+const selectedDate = ref(formatDate());
+const userData = useUserData();
+const { profile, loadError, blocked, revision, reload, saveProfile } = userData;
+const profileOpen = ref(false);
 </script>
 
 <template>
@@ -41,18 +37,18 @@ function onProfileSaved(savedProfile) {
 
       <div class="day-panel__grid">
         <div class="day-panel__column">
-          <DayCalendar />
-          <DailyOutlook class="day-panel__outlook" />
+          <DayCalendar v-model="selectedDate" />
+          <DailyOutlook :selected-date="selectedDate" :profile="profile" class="day-panel__outlook" />
         </div>
         <div class="day-panel__column">
-          <HabitsPanel />
+          <HabitsPanel :key="revision" :selected-date="selectedDate" :user-data="userData" />
           <TarotPanel class="day-panel__tarot" />
         </div>
       </div>
     </section>
 
     <NewsPanel v-if="profile" />
-    <ProfileDialog v-if="profileOpen" :profile="profile" :load-error="profileLoadError" :storage-blocked="initialProfile.blocked" @saved="onProfileSaved" @close="profileOpen = false" />
+    <ProfileDialog v-if="!profile || profileOpen" :key="revision" :profile="profile" :load-error="loadError" :storage-blocked="blocked" :save-profile="saveProfile" @reload="reload" @close="profileOpen = false" />
   </main>
 </template>
 

@@ -75,6 +75,17 @@ export function isValidProfile(profile) {
   return profile !== null && typeof profile === 'object' && !Array.isArray(profile) && validateBirthDate(profile.birthDate) === '' && Array.isArray(profile.interests) && profile.interests.every((id) => profileTopics.some((topic) => topic.id === id)) && new Set(profile.interests).size === profile.interests.length;
 }
 
+export function getZodiacSign(value) {
+  const birth = parseBirthDate(value);
+
+  if (!birth) {
+    return null;
+  }
+
+  const dateNumber = (birth.getMonth() + 1) * 100 + birth.getDate();
+  return zodiacRanges.find(([boundary]) => dateNumber < boundary)[1];
+}
+
 export function getBirthDetails(value, today = new Date()) {
   if (validateBirthDate(value, today)) {
     return null;
@@ -89,10 +100,9 @@ export function getBirthDetails(value, today = new Date()) {
   }
 
   const forms = { one: 'год', few: 'года', many: 'лет', other: 'лет' };
-  const dateNumber = (birth.getMonth() + 1) * 100 + birth.getDate();
 
   return {
     age: `${age} ${forms[new Intl.PluralRules('ru').select(age)]}`,
-    zodiac: zodiacRanges.find(([boundary]) => dateNumber < boundary)[1],
+    zodiac: getZodiacSign(value),
   };
 }

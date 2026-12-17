@@ -2,10 +2,9 @@
 import { computed, onMounted, ref } from 'vue';
 import { profileTopics } from '../data/profileTopics';
 import { getBirthDetails, getMaxBirthDate, getMinBirthDate, validateBirthDate } from '../profile/profile';
-import { saveProfile } from '../profile/profileStorage';
 
-const props = defineProps({ profile: { type: Object, default: null }, loadError: { type: String, default: '' }, storageBlocked: { type: Boolean, default: false } });
-const emit = defineEmits(['close', 'saved']);
+const props = defineProps({ profile: { type: Object, default: null }, loadError: { type: String, default: '' }, storageBlocked: { type: Boolean, default: false }, saveProfile: { type: Function, required: true } });
+defineEmits(['close', 'reload']);
 
 const dialog = ref(null);
 const dateInput = ref(null);
@@ -30,18 +29,17 @@ function submitProfile() {
   }
 
   if (props.storageBlocked || (props.loadError && !replaceConfirmed.value)) {
-    saveError.value = 'Сначала устраните ошибку чтения или подтвердите замену повреждённого профиля.';
+    saveError.value = 'Сначала устраните ошибку чтения или подтвердите пересоздание профиля и сброс привычек.';
     return;
   }
 
   const profile = { birthDate: birthDate.value, interests: [...interests.value] };
-  saveError.value = saveProfile(profile);
+  saveError.value = props.saveProfile(profile, replaceConfirmed.value);
 
   if (saveError.value) {
     return;
   }
 
-  emit('saved', profile);
   dialog.value.close();
 }
 
@@ -66,9 +64,10 @@ onMounted(() => {
         <p v-if="!profile" class="profile__subtitle">Укажите дату рождения для персональных подсказок и выберите интересы для подборки новостей.</p>
         <div v-if="loadError" role="alert">
           <p class="profile__error">{{ loadError }}</p>
+          <button v-if="storageBlocked" class="profile__secondary" type="button" @click="$emit('reload')">Повторить чтение</button>
           <label v-if="!storageBlocked">
             <input v-model="replaceConfirmed" type="checkbox">
-            Заменить сохранённые данные профиля
+            Пересоздать профиль и удалить прежние привычки и отметки
           </label>
         </div>
         <section class="profile__section" aria-labelledby="profile-birth-title">

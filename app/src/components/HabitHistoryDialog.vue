@@ -1,41 +1,52 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
+import { createDate, formatDate, parseDate } from '../utils/calendarDate';
 
-const props = defineProps({ habit: { type: Object, required: true } });
+const props = defineProps({ habit: { type: Object, required: true }, selectedDate: { type: String, required: true }, completedDates: { type: Array, required: true } });
 defineEmits(['close']);
 
 const dialog = ref(null);
-const today = new Date();
-const visibleMonth = ref(new Date(today.getFullYear(), today.getMonth(), 1));
-const createdLabel = computed(() => props.habit.createdAt.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }));
+const selected = parseDate(props.selectedDate);
+const visibleMonth = ref(createDate(selected.getFullYear(), selected.getMonth()));
+const createdLabel = computed(() => parseDate(props.habit.createdAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }));
 const monthTitle = computed(() => {
   const month = visibleMonth.value.toLocaleDateString('ru-RU', { month: 'long' });
 
   return `${month.charAt(0).toUpperCase()}${month.slice(1)} ${visibleMonth.value.getFullYear()}`;
 });
 
-// Временное представление истории для вёрстки; сохранённые отметки подключим позже.
 const rows = computed(() => {
   const year = visibleMonth.value.getFullYear();
   const month = visibleMonth.value.getMonth();
-  const count = new Date(year, month + 1, 0).getDate();
-  const createdAt = props.habit.createdAt;
-  const firstDate = new Date(createdAt.getFullYear(), createdAt.getMonth(), createdAt.getDate());
-  const currentDate = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const monthKey = formatDate(visibleMonth.value).slice(0, 7);
+  const monthDates = props.completedDates.filter((date) => date.slice(0, 7) === monthKey);
+  if (!monthDates.length) {
+    return [];
+  }
+
+  const firstDay = monthDates.reduce((day, date) => Math.min(day, Number(date.slice(8))), 31);
+  const lastDay = monthDates.reduce((day, date) => Math.max(day, Number(date.slice(8))), 1);
+  const count = lastDay - firstDay + 1;
+  const completed = new Set(props.completedDates);
 
   return Array.from({ length: count }, (_, index) => {
-    const date = new Date(year, month, count - index);
+    const date = createDate(year, month, lastDay - index);
+    const key = formatDate(date);
 
     return {
-      date,
+      date: key,
       label: date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }),
-      completed: date.getTime() === currentDate.getTime() && props.habit.completed,
+      completed: completed.has(key),
     };
-  }).filter((row) => row.date >= firstDate && row.date <= currentDate);
+  });
 });
 
 function changeMonth(offset) {
-  visibleMonth.value = new Date(visibleMonth.value.getFullYear(), visibleMonth.value.getMonth() + offset, 1);
+  const nextMonth = createDate(visibleMonth.value.getFullYear(), visibleMonth.value.getMonth() + offset);
+
+  if (nextMonth.getFullYear() >= 1 && nextMonth.getFullYear() <= 9999) {
+    visibleMonth.value = nextMonth;
+  }
 }
 
 onMounted(() => {
@@ -81,7 +92,7 @@ onMounted(() => {
             </tr>
           </thead>
           <tbody>
-            <tr v-for="row in rows" :key="row.date.getDate()">
+            <tr v-for="row in rows" :key="row.date">
               <td>{{ row.label }}</td>
               <td>
                 <span class="habit-history__status" :class="{ 'habit-history__status--completed': row.completed }">

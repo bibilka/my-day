@@ -2,17 +2,14 @@
 import { computed, nextTick, ref } from 'vue';
 import HabitHistoryDialog from './HabitHistoryDialog.vue';
 import HabitDeleteDialog from './HabitDeleteDialog.vue';
+import { habitLimit, habitNameLimit } from '../habits/habits';
+import { useHabits } from '../habits/useHabits';
+import { parseDate } from '../utils/calendarDate';
 
-const habitLimit = 10;
-const habitNameLimit = 80;
-const today = new Date();
-const dateLabel = today.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
-const previewCreatedAt = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 7);
-const habits = ref([
-  { id: 1, name: 'Читать 20 минут', completed: true, createdAt: previewCreatedAt },
-  { id: 2, name: 'Сделать зарядку', completed: false, createdAt: previewCreatedAt },
-  { id: 3, name: 'Прогуляться', completed: false, createdAt: previewCreatedAt },
-]);
+const props = defineProps({ selectedDate: { type: String, required: true }, userData: { type: Object, required: true } });
+const { habits, completions, storageError, blocked, reload, add, remove, setCompleted } = useHabits(props.userData);
+const dateLabel = computed(() => parseDate(props.selectedDate).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }));
+const habitRows = computed(() => habits.value.map((habit) => ({ ...habit, completed: (completions.value[habit.id] ?? []).includes(props.selectedDate) })));
 const limitReached = computed(() => habits.value.length >= habitLimit);
 const habitsTitle = ref(null);
 const isAdding = ref(false);
@@ -22,10 +19,9 @@ const nameInput = ref(null);
 const addButton = ref(null);
 const activeHabit = ref(null);
 const habitToDelete = ref(null);
-let nextId = 4;
 
 async function openForm() {
-  if (limitReached.value) {
+  if (limitReached.value || blocked.value) {
     return;
   }
 
@@ -39,7 +35,8 @@ async function closeForm() {
   name.value = '';
   error.value = '';
   await nextTick();
-  if (limitReached.value) {
+
+  if (limitReached.value || blocked.value) {
     habitsTitle.value.focus();
   } else {
     addButton.value.focus();
@@ -47,36 +44,39 @@ async function closeForm() {
 }
 
 function addHabit() {
-  if (limitReached.value) {
-    error.value = `Можно добавить не больше ${habitLimit} привычек.`;
-    return;
-  }
+  error.value = add(name.value);
 
-  const trimmedName = name.value.trim();
-
-  if (!trimmedName) {
-    error.value = 'Введите название привычки.';
+  if (error.value) {
     nameInput.value.focus();
     return;
   }
 
-  if (trimmedName.length > habitNameLimit) {
-    error.value = `Название должно быть не длиннее ${habitNameLimit} символов.`;
-    nameInput.value.focus();
-    return;
-  }
-
-  habits.value.push({ id: nextId++, name: trimmedName, completed: false, createdAt: new Date() });
   closeForm();
 }
 
-async function deleteHabit() {
-  const habitId = habitToDelete.value.id;
+function toggleHabit(habit, event) {
+  const saved = setCompleted(habit.id, props.selectedDate, event.target.checked);
 
-  habits.value = habits.value.filter((habit) => habit.id !== habitId);
+  if (!saved) {
+    event.target.checked = habit.completed;
+  }
+}
+
+async function deleteHabit() {
+  if (!habitToDelete.value || !remove(habitToDelete.value.id)) {
+    return;
+  }
+
   habitToDelete.value = null;
   await nextTick();
   habitsTitle.value.focus();
+}
+
+function reloadHabits() {
+  reload();
+  error.value = '';
+  activeHabit.value = null;
+  habitToDelete.value = null;
 }
 </script>
 
@@ -91,10 +91,15 @@ async function deleteHabit() {
       <span class="habits__count" :aria-label="`Привычек: ${habits.length} из ${habitLimit}`">{{ habits.length }} / {{ habitLimit }}</span>
     </header>
 
+    <div v-if="storageError" class="habits__storage-error" role="alert">
+      <p class="habits__error">{{ storageError }}</p>
+      <button class="habits__cancel" type="button" @click="reloadHabits">Повторить чтение</button>
+    </div>
+
     <ul v-if="habits.length" class="habits__list">
-      <li v-for="habit in habits" :key="habit.id" class="habits__row" :class="{ 'habits__row--completed': habit.completed }">
+      <li v-for="habit in habitRows" :key="habit.id" class="habits__row" :class="{ 'habits__row--completed': habit.completed }">
         <label class="habits__label">
-          <input v-model="habit.completed" class="habits__checkbox" type="checkbox">
+          <input :checked="habit.completed" class="habits__checkbox" type="checkbox" :disabled="blocked" @change="toggleHabit(habit, $event)">
           <span>{{ habit.name }}</span>
         </label>
         <div class="habits__row-actions">
@@ -104,7 +109,7 @@ async function deleteHabit() {
             </svg>
             <span class="habits__history-text">История</span>
           </button>
-          <button class="habits__delete" type="button" :aria-label="`Удалить привычку «${habit.name}»`" @click="habitToDelete = habit">
+          <button class="habits__delete" type="button" :disabled="blocked" :aria-label="`Удалить привычку «${habit.name}»`" @click="habitToDelete = habit">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7" />
             </svg>
@@ -112,7 +117,7 @@ async function deleteHabit() {
         </div>
       </li>
     </ul>
-    <p v-else class="habits__empty">Вы ещё не добавили привычки.</p>
+    <p v-else-if="!blocked" class="habits__empty">Вы ещё не добавили привычки.</p>
 
     <form v-if="isAdding" class="habits__form" @submit.prevent="addHabit">
       <label class="habits__field-label" for="habit-name">Название привычки</label>
@@ -120,11 +125,11 @@ async function deleteHabit() {
       <p id="habit-name-length" class="habits__name-length">Не больше {{ habitNameLimit }} символов · {{ name.length }} / {{ habitNameLimit }}</p>
       <p v-if="error" id="habit-name-error" class="habits__error" role="alert">{{ error }}</p>
       <div class="habits__actions">
-        <button class="habits__submit" type="submit">Добавить</button>
+        <button class="habits__submit" type="submit" :disabled="blocked">Добавить</button>
         <button class="habits__cancel" type="button" @click="closeForm">Отмена</button>
       </div>
     </form>
-    <button v-else ref="addButton" class="habits__add" type="button" :disabled="limitReached" :aria-describedby="limitReached ? 'habits-limit-note' : undefined" @click="openForm">
+    <button v-else ref="addButton" class="habits__add" type="button" :disabled="blocked || limitReached" :aria-describedby="limitReached ? 'habits-limit-note' : undefined" @click="openForm">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
         <path d="M12 5v14M5 12h14" />
       </svg>
@@ -133,8 +138,8 @@ async function deleteHabit() {
 
     <p v-if="limitReached" id="habits-limit-note" class="habits__limit-note" role="status">Можно добавить не больше {{ habitLimit }} привычек.</p>
 
-    <HabitHistoryDialog v-if="activeHabit" :habit="activeHabit" @close="activeHabit = null" />
-    <HabitDeleteDialog v-if="habitToDelete" :habit-name="habitToDelete.name" @close="habitToDelete = null" @confirm="deleteHabit" />
+    <HabitHistoryDialog v-if="activeHabit" :habit="activeHabit" :selected-date="selectedDate" :completed-dates="completions[activeHabit.id] ?? []" @close="activeHabit = null" />
+    <HabitDeleteDialog v-if="habitToDelete" :habit-name="habitToDelete.name" :error="storageError" @close="habitToDelete = null" @confirm="deleteHabit" />
   </section>
 </template>
 
@@ -367,7 +372,10 @@ h2 {
   filter: brightness(0.96);
 }
 
-.habits__add:disabled {
+.habits__add:disabled,
+.habits__submit:disabled,
+.habits__delete:disabled,
+.habits__checkbox:disabled {
   color: var(--color-text-muted);
   opacity: 0.6;
   cursor: not-allowed;

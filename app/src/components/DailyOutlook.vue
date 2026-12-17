@@ -1,16 +1,15 @@
 <script setup>
-const dateLabel = new Date().toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
+import { computed } from 'vue';
+import { getDailyOutlook } from '../outlook/dailyOutlook';
+import { parseDate } from '../utils/calendarDate';
 
-// Временные тексты для вёрстки. Данные профиля и выбор по дате подключим позже.
-const preview = {
-  mood: 'Сосредоточьтесь на одной важной задаче.',
-  sign: 'Телец',
-  horoscope: 'Благоприятный день для спокойной и планомерной работы. Уделите внимание тому, что давно хотели довести до результата.',
-};
+const props = defineProps({ selectedDate: { type: String, required: true }, profile: { type: Object, required: true } });
+const outlook = computed(() => getDailyOutlook(props.selectedDate, props.profile.birthDate));
+const dateLabel = computed(() => parseDate(props.selectedDate)?.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }) ?? '');
 </script>
 
 <template>
-  <section class="outlook" aria-labelledby="outlook-title">
+  <section v-if="outlook" class="outlook" aria-labelledby="outlook-title">
     <header class="outlook__header">
       <svg class="outlook__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
         <circle cx="12" cy="12" r="4" />
@@ -30,7 +29,7 @@ const preview = {
       <svg class="outlook__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M20 11a8 8 0 1 1-7-7M16 12a4 4 0 1 1-4-4M12 12l9-9M17 3h4v4" />
       </svg>
-      <p>{{ preview.mood }}</p>
+      <p>{{ outlook.mood }}</p>
     </div>
 
     <div class="outlook__horoscope">
@@ -39,8 +38,8 @@ const preview = {
         <path d="M3 3c0 4 4 6 9 6s9-2 9-6" />
       </svg>
       <div class="outlook__horoscope-content">
-        <h3>{{ preview.sign }} · {{ dateLabel }}</h3>
-        <p>{{ preview.horoscope }}</p>
+        <h3>{{ outlook.sign }} · {{ dateLabel }}</h3>
+        <p>{{ outlook.horoscope }}</p>
       </div>
     </div>
   </section>

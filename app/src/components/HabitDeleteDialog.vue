@@ -1,12 +1,11 @@
 <script setup>
 import { onMounted, ref } from 'vue';
 
-defineProps({ habitName: { type: String, required: true } });
+defineProps({ habitName: { type: String, required: true }, error: { type: String, default: '' } });
 const emit = defineEmits(['close', 'confirm']);
 const dialog = ref(null);
 
 function confirmDeletion() {
-  dialog.value.close();
   emit('confirm');
 }
 
@@ -28,6 +27,8 @@ onMounted(() => {
 
     <p id="habit-delete-name" class="habit-delete__name">«{{ habitName }}»</p>
     <p id="habit-delete-note" class="habit-delete__note">История выполнения тоже будет удалена.</p>
+
+    <p v-if="error" class="habit-delete__note" role="alert">{{ error }}</p>
 
     <footer class="habit-delete__actions">
       <button class="habit-delete__cancel" type="button" autofocus @click="dialog.close()">Отмена</button>
