@@ -1,0 +1,18 @@
+name: my-day
+
+services:
+  nginx:
+    build:
+      context: .
+      target: web
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      - app
+
+  app:
+    build:
+      context: .
+      target: api
+    environment:
+      NODE_ENV: production
