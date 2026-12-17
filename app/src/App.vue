@@ -6,13 +6,22 @@ import DailyOutlook from './components/DailyOutlook.vue';
 import TarotPanel from './components/TarotPanel.vue';
 import NewsPanel from './components/NewsPanel.vue';
 import ProfileDialog from './components/ProfileDialog.vue';
+import { loadProfile } from './profile/profileStorage';
 
-const profileOpen = ref(false);
+const initialProfile = loadProfile();
+const profile = ref(initialProfile.profile);
+const profileLoadError = ref(initialProfile.error);
+const profileOpen = ref(!initialProfile.profile);
+
+function onProfileSaved(savedProfile) {
+  profile.value = savedProfile;
+  profileLoadError.value = '';
+}
 </script>
 
 <template>
   <main class="page">
-    <section class="day-panel" aria-labelledby="day-title">
+    <section v-if="profile" class="day-panel" aria-labelledby="day-title">
       <header class="day-panel__header">
         <div class="day-panel__brand">
           <svg class="day-panel__icon" viewBox="0 0 32 32" fill="none" aria-hidden="true">
@@ -42,8 +51,8 @@ const profileOpen = ref(false);
       </div>
     </section>
 
-    <NewsPanel />
-    <ProfileDialog v-if="profileOpen" @close="profileOpen = false" />
+    <NewsPanel v-if="profile" />
+    <ProfileDialog v-if="profileOpen" :profile="profile" :load-error="profileLoadError" :storage-blocked="initialProfile.blocked" @saved="onProfileSaved" @close="profileOpen = false" />
   </main>
 </template>
 

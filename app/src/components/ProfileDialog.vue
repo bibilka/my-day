@@ -1,83 +1,48 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
-import { profilePreview, profileTopics } from '../data/profilePreview';
+import { profileTopics } from '../data/profileTopics';
+import { getBirthDetails, getMaxBirthDate, getMinBirthDate, validateBirthDate } from '../profile/profile';
+import { saveProfile } from '../profile/profileStorage';
 
-defineEmits(['close']);
+const props = defineProps({ profile: { type: Object, default: null }, loadError: { type: String, default: '' }, storageBlocked: { type: Boolean, default: false } });
+const emit = defineEmits(['close', 'saved']);
 
 const dialog = ref(null);
 const dateInput = ref(null);
-const birthDate = ref(profilePreview.birthDate);
-const interests = ref([...profilePreview.interests]);
-const ratings = ref(profilePreview.ratings.map((row) => ({ ...row })));
+const birthDate = ref(props.profile?.birthDate ?? '');
+const interests = ref([...(props.profile?.interests ?? [])]);
 const error = ref('');
-const resetDone = ref(false);
-const today = new Date();
-today.setHours(0, 0, 0, 0);
-const maxBirthDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-const zodiacRanges = [
-  [120, 'Козерог'], [219, 'Водолей'], [321, 'Рыбы'], [420, 'Овен'],
-  [521, 'Телец'], [621, 'Близнецы'], [723, 'Рак'], [823, 'Лев'],
-  [923, 'Дева'], [1023, 'Весы'], [1122, 'Скорпион'], [1222, 'Стрелец'],
-  [1232, 'Козерог'],
-];
-
-const parsedBirthDate = computed(() => {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(birthDate.value)) {
-    return null;
-  }
-
-  const [year, month, day] = birthDate.value.split('-').map(Number);
-  const date = new Date(0);
-  date.setFullYear(year, month - 1, day);
-  date.setHours(0, 0, 0, 0);
-
-  return year > 0 && date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day ? date : null;
-});
-
-const birthDetails = computed(() => {
-  const birth = parsedBirthDate.value;
-
-  if (!birth || birth > today) {
-    return null;
-  }
-
-  let age = today.getFullYear() - birth.getFullYear();
-  const birthdayPassed = today.getMonth() > birth.getMonth() || (today.getMonth() === birth.getMonth() && today.getDate() >= birth.getDate());
-
-  if (!birthdayPassed) {
-    age -= 1;
-  }
-
-  const forms = { one: 'год', few: 'года', many: 'лет', other: 'лет' };
-  const dateNumber = (birth.getMonth() + 1) * 100 + birth.getDate();
-
-  return {
-    age: `${age} ${forms[new Intl.PluralRules('ru').select(age)]}`,
-    zodiac: zodiacRanges.find(([boundary]) => dateNumber < boundary)[1],
-  };
-});
-
-const hasRatings = computed(() => ratings.value.some((row) => row.positive > 0 || row.negative > 0));
-
-function resetRatings() {
-  ratings.value = ratings.value.map((row) => ({ ...row, positive: 0, negative: 0 }));
-  resetDone.value = true;
-}
+const saveError = ref('');
+const replaceConfirmed = ref(false);
+const ratings = profileTopics.map((topic) => ({ ...topic, positive: 0, negative: 0 }));
+const hasRatings = computed(() => ratings.some((row) => row.positive > 0 || row.negative > 0));
+const minBirthDate = computed(() => getMinBirthDate());
+const maxBirthDate = computed(() => getMaxBirthDate());
+const birthDetails = computed(() => getBirthDetails(birthDate.value));
 
 function submitProfile() {
-  if (!birthDate.value) {
-    error.value = 'Укажите дату рождения.';
-  } else if (!parsedBirthDate.value) {
-    error.value = 'Укажите существующую дату рождения.';
-  } else if (parsedBirthDate.value > today) {
-    error.value = 'Дата рождения не может быть позже сегодняшнего дня.';
-  } else {
-    // Пока проверяем форму и закрываем окно без записи данных.
-    dialog.value.close();
+  error.value = validateBirthDate(birthDate.value);
+  saveError.value = '';
+
+  if (error.value) {
+    dateInput.value.focus();
     return;
   }
 
-  dateInput.value.focus();
+  if (props.storageBlocked || (props.loadError && !replaceConfirmed.value)) {
+    saveError.value = 'Сначала устраните ошибку чтения или подтвердите замену повреждённого профиля.';
+    return;
+  }
+
+  const profile = { birthDate: birthDate.value, interests: [...interests.value] };
+  saveError.value = saveProfile(profile);
+
+  if (saveError.value) {
+    return;
+  }
+
+  emit('saved', profile);
+  dialog.value.close();
 }
 
 onMounted(() => {
@@ -86,11 +51,11 @@ onMounted(() => {
 </script>
 
 <template>
-  <dialog ref="dialog" class="profile" aria-labelledby="profile-title" @close="$emit('close')">
+  <dialog ref="dialog" class="profile" aria-labelledby="profile-title" @cancel="!profile && $event.preventDefault()" @close="$emit('close')">
     <form novalidate @submit.prevent="submitProfile">
       <header class="profile__header">
         <h2 id="profile-title">Мой профиль</h2>
-        <button class="profile__close" type="button" aria-label="Закрыть профиль" autofocus @click="dialog.close()">
+        <button v-if="profile" class="profile__close" type="button" aria-label="Закрыть профиль" autofocus @click="dialog.close()">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
             <path d="m6 6 12 12M18 6 6 18" />
           </svg>
@@ -98,10 +63,18 @@ onMounted(() => {
       </header>
 
       <div class="profile__sections">
+        <p v-if="!profile" class="profile__subtitle">Укажите дату рождения для персональных подсказок и выберите интересы для подборки новостей.</p>
+        <div v-if="loadError" role="alert">
+          <p class="profile__error">{{ loadError }}</p>
+          <label v-if="!storageBlocked">
+            <input v-model="replaceConfirmed" type="checkbox">
+            Заменить сохранённые данные профиля
+          </label>
+        </div>
         <section class="profile__section" aria-labelledby="profile-birth-title">
           <h3 id="profile-birth-title"><label for="profile-birth-date">Дата рождения</label></h3>
           <div class="profile__birth-row">
-            <input id="profile-birth-date" ref="dateInput" v-model="birthDate" class="profile__date-input" type="date" :max="maxBirthDate" required :aria-invalid="Boolean(error)" :aria-describedby="error ? 'profile-birth-error' : undefined" @input="error = ''">
+            <input id="profile-birth-date" ref="dateInput" v-model="birthDate" class="profile__date-input" type="date" :autofocus="!profile" :min="minBirthDate" :max="maxBirthDate" required :aria-invalid="Boolean(error)" :aria-describedby="error ? 'profile-birth-error' : undefined" @input="error = ''">
             <div v-if="birthDetails" class="profile__birth-details" aria-live="polite">
               <span>{{ birthDetails.age }}</span>
               <span>{{ birthDetails.zodiac }}</span>
@@ -110,7 +83,7 @@ onMounted(() => {
           <p v-if="error" id="profile-birth-error" class="profile__error" role="alert">{{ error }}</p>
         </section>
 
-        <section class="profile__section" aria-labelledby="profile-interests-title">
+        <section v-if="birthDetails" class="profile__section" aria-labelledby="profile-interests-title">
           <h3 id="profile-interests-title">Интересы</h3>
           <p class="profile__subtitle">Выберите темы для основной подборки</p>
           <div class="profile__interests" role="group" aria-labelledby="profile-interests-title">
@@ -121,9 +94,9 @@ onMounted(() => {
           </div>
         </section>
 
-        <section class="profile__section" aria-labelledby="profile-adaptation-title">
+        <section v-if="hasRatings" class="profile__section" aria-labelledby="profile-adaptation-title">
           <h3 id="profile-adaptation-title">Адаптация подборки</h3>
-          <p class="profile__subtitle">Ваши оценки новостей по темам</p>
+          <p class="profile__subtitle">Учёт оценок подключим на этапе новостей</p>
 
           <div class="profile__table">
             <table>
@@ -148,17 +121,19 @@ onMounted(() => {
           </div>
 
           <div class="profile__reset-row">
-            <button class="profile__secondary" type="button" :disabled="!hasRatings" @click="resetRatings">Сбросить адаптацию</button>
-            <p class="profile__reset-note" role="status">{{ resetDone ? 'Оценки сброшены. Интересы и привычки сохраняются' : 'Интересы и привычки сохраняются' }}</p>
+            <button class="profile__secondary" type="button" disabled>Сбросить адаптацию</button>
+            <p class="profile__reset-note" role="status">Пока нет сохранённых оценок</p>
           </div>
         </section>
       </div>
 
+      <p v-if="saveError" class="profile__error" role="alert">{{ saveError }}</p>
+
       <footer class="profile__footer">
         <p>Данные сохраняются только в этом браузере</p>
         <div class="profile__actions">
-          <button class="profile__secondary" type="button" @click="dialog.close()">Отмена</button>
-          <button class="profile__submit" type="submit">Сохранить профиль</button>
+          <button v-if="profile" class="profile__secondary" type="button" @click="dialog.close()">Отмена</button>
+          <button class="profile__submit" type="submit" :disabled="storageBlocked || Boolean(loadError && !replaceConfirmed)">Сохранить профиль</button>
         </div>
       </footer>
     </form>
@@ -421,7 +396,8 @@ tbody tr + tr td {
   filter: brightness(0.96);
 }
 
-.profile__secondary:disabled {
+.profile__secondary:disabled,
+.profile__submit:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
