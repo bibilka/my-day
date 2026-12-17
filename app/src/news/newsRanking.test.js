@@ -44,7 +44,7 @@ test('В ленте есть все темы, выбранная тема выш
   assert.equal(ranked[1].reason, 'Другая тема');
 });
 
-test('Без интересов и оценок сортируем все темы по дате, без даты — в конце', () => {
+test('Без интересов и оценок новости сортируются по свежести', () => {
   const older = article(1, 'sport', '2026-12-16T12:00:00Z');
   const newer = article(2, 'culture');
   const undated = article(3, 'world', null);
@@ -96,4 +96,131 @@ test('Оценки проверяются по ID, категории и доп�
   assert.equal(isValidNewsRatings({ bad: { category: 'culture', rating: 1 } }), false);
   assert.equal(isValidNewsRatings(null), false);
   assert.equal(changeNewsRating({}, id, 'culture', 2), null);
+});
+
+function votes(category, value, count, start = 1000) {
+  return Object.fromEntries(Array.from({ length: count }, (_, index) => [article(start + index, category).id, { category, rating: value }]));
+}
+
+test('A selection contains eight highest-ranked articles and four diverse articles', () => {
+  const sport = Array.from({ length: 20 }, (_, index) => article(index + 1, 'sport'));
+  const world = Array.from({ length: 10 }, (_, index) => article(index + 100, 'world'));
+  const ranked = rankNews([...sport, ...world], ['sport'], {});
+  const batch = appendNewsBatch([], ranked, 12);
+
+  assert.equal(batch.length, 12);
+  assert.deepEqual(batch.map((item) => item.categoryId), [...Array(8).fill('sport'), ...Array(4).fill('world')]);
+  assert.equal(new Set(batch.map((item) => item.id)).size, 12);
+});
+
+test('Feedback can rank an unselected topic above a selected topic', () => {
+  const ratings = votes('society', 1, 12);
+  const ranked = rankNews([article(1, 'sport'), article(2, 'society')], ['sport'], ratings);
+  const batch = appendNewsBatch([], ranked, 12);
+
+  assert.deepEqual(batch.map((item) => item.categoryId), ['society', 'sport']);
+  assert.deepEqual(batch.map((item) => item.priority), [12, 10]);
+});
+
+test('Equal total scores use publication dates regardless of score origin', () => {
+  const ratings = votes('society', 1, 10);
+  const input = [article(1, 'sport', '2026-12-16T12:00:00Z'), article(2, 'society')];
+  const batch = appendNewsBatch([], rankNews(input, ['sport'], ratings), 12);
+
+  assert.deepEqual(batch.map((item) => item.categoryId), ['society', 'sport']);
+});
+
+test('An unselected positive topic ranks above a selected negative topic', () => {
+  const ratings = { ...votes('sport', -1, 12), ...votes('society', 1, 2, 2000) };
+  const batch = appendNewsBatch([], rankNews([article(1, 'sport'), article(2, 'society')], ['sport'], ratings), 12);
+
+  assert.deepEqual(batch.map((item) => item.priority), [2, -2]);
+});
+
+test('Diversity accepts minus two but excludes minus three when filling extra places', () => {
+  const sport = Array.from({ length: 20 }, (_, index) => article(index + 1, 'sport'));
+  const world = Array.from({ length: 10 }, (_, index) => article(index + 100, 'world'));
+  const culture = Array.from({ length: 10 }, (_, index) => article(index + 200, 'culture'));
+  const ratings = { ...votes('world', -1, 2), ...votes('culture', -1, 3, 2000) };
+  const batch = appendNewsBatch([], rankNews([...sport, ...world, ...culture], ['sport'], ratings), 12);
+
+  assert.equal(batch.filter((item) => item.categoryId === 'sport').length, 8);
+  assert.equal(batch.filter((item) => item.categoryId === 'world').length, 4);
+  assert.equal(batch.some((item) => item.categoryId === 'culture'), false);
+});
+
+test('The diversity threshold uses the total score including the interest bonus', () => {
+  const society = Array.from({ length: 20 }, (_, index) => article(index + 1, 'society'));
+  const sport = Array.from({ length: 10 }, (_, index) => article(index + 100, 'sport'));
+  const input = [...society, ...sport];
+  const acceptedRatings = { ...votes('society', 1, 15), ...votes('sport', -1, 12, 2000) };
+  const excludedRatings = { ...votes('society', 1, 15), ...votes('sport', -1, 13, 2000) };
+  const accepted = appendNewsBatch([], rankNews(input, ['sport'], acceptedRatings), 12);
+  const excluded = appendNewsBatch([], rankNews(input, ['sport'], excludedRatings), 12);
+
+  assert.equal(accepted.filter((item) => item.categoryId === 'sport').length, 4);
+  assert.equal(excluded.some((item) => item.categoryId === 'sport'), false);
+});
+
+test('Diversity considers previously displayed topics and balances additional places', () => {
+  const sport = Array.from({ length: 20 }, (_, index) => article(index + 1, 'sport'));
+  const world = Array.from({ length: 10 }, (_, index) => article(index + 100, 'world'));
+  const culture = Array.from({ length: 10 }, (_, index) => article(index + 200, 'culture'));
+  const ranked = rankNews([...sport, ...world, ...culture], ['sport'], {});
+  const first = appendNewsBatch([], ranked, 12);
+
+  assert.equal(first.filter((item) => item.categoryId === 'world').length, 2);
+  assert.equal(first.filter((item) => item.categoryId === 'culture').length, 2);
+
+  const displayed = Array.from({ length: 4 }, (_, index) => ({ ...article(index + 500, 'world'), categoryId: 'world', priority: 0 }));
+  const batch = appendNewsBatch(displayed, ranked, 12).slice(displayed.length);
+
+  assert.equal(batch.filter((item) => item.categoryId === 'culture').length, 4);
+  assert.equal(batch.some((item) => item.categoryId === 'world'), false);
+});
+
+test('Equal diversity representation is resolved by rating and then date', () => {
+  const sport = Array.from({ length: 20 }, (_, index) => article(index + 1, 'sport'));
+  const world = article(100, 'world', '2026-12-15T12:00:00Z');
+  const culture = article(200, 'culture', '2026-12-17T12:00:00Z');
+  const economics = article(300, 'economics', '2026-12-16T12:00:00Z');
+  const society = article(400, 'society', '2026-12-14T12:00:00Z');
+  const ratings = votes('world', 1, 1);
+  const ranked = rankNews([...sport, world, culture, economics, society], ['sport'], ratings);
+  const batch = appendNewsBatch([], ranked, 12);
+
+  assert.deepEqual(batch.slice(8).map((item) => item.categoryId), ['world', 'culture', 'economics', 'society']);
+});
+
+test('When no diversity candidate qualifies remaining places follow the ranking', () => {
+  const sport = Array.from({ length: 20 }, (_, index) => article(index + 1, 'sport'));
+  const world = Array.from({ length: 10 }, (_, index) => article(index + 100, 'world'));
+  const ratings = votes('world', -1, 3);
+  const batch = appendNewsBatch([], rankNews([...sport, ...world], ['sport'], ratings), 12);
+
+  assert.equal(batch.length, 12);
+  assert.equal(batch.every((item) => item.categoryId === 'sport'), true);
+});
+
+test('Consecutive selections preserve displayed cards and eventually include all articles once', () => {
+  const input = Array.from({ length: 30 }, (_, index) => article(index + 1, index % 2 ? 'world' : 'sport'));
+  const ranked = rankNews(input, ['sport'], {});
+  const snapshot = [...ranked];
+  const first = appendNewsBatch([], ranked, 12);
+  const second = appendNewsBatch(first, ranked, 12);
+  const all = appendNewsBatch(second, ranked, 12);
+
+  assert.deepEqual(second.slice(0, 12), first);
+  assert.deepEqual(ranked, snapshot);
+  assert.equal(second.length, 24);
+  assert.equal(all.length, input.length);
+  assert.equal(new Set(all.map((item) => item.id)).size, input.length);
+});
+
+test('Selections shorter than twelve are sorted by score and date including undated articles', () => {
+  const input = [article(1, 'sport', null), article(2, 'culture'), article(3, 'world', '2026-12-16T12:00:00Z')];
+  const batch = appendNewsBatch([], rankNews(input, [], {}), 12);
+
+  assert.deepEqual(batch.map((item) => Number.parseInt(item.id, 16)), [2, 3, 1]);
+  assert.deepEqual(appendNewsBatch([], rankNews([], ['sport'], {}), 12), []);
 });

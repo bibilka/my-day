@@ -46,6 +46,64 @@ export function changeNewsRating(ratings, articleId, category, value) {
   return next;
 }
 
+function comparePublicationDate(first, second) {
+  const firstDate = first.publishedAt ? Date.parse(first.publishedAt) : -Infinity;
+  const secondDate = second.publishedAt ? Date.parse(second.publishedAt) : -Infinity;
+  return secondDate - firstDate || first.id.localeCompare(second.id);
+}
+
+const newsSelectionSize = 12;
+const mainSelectionSize = 8;
+const diversityMinRating = -2;
+
+function compareNews(first, second) {
+  return second.priority - first.priority || comparePublicationDate(first, second);
+}
+
+function selectNewsBatch(displayed, remaining) {
+  const sorted = [...remaining].sort(compareNews);
+  const selected = sorted.slice(0, mainSelectionSize);
+  const selectedIds = new Set(selected.map((article) => article.id));
+  const topicCounts = new Map();
+
+  for (const article of [...displayed, ...selected]) {
+    topicCounts.set(article.categoryId, (topicCounts.get(article.categoryId) ?? 0) + 1);
+  }
+
+  while (selected.length < newsSelectionSize) {
+    const candidates = sorted.filter((article) => !selectedIds.has(article.id) && article.priority >= diversityMinRating);
+
+    candidates.sort((first, second) => {
+      const firstCount = topicCounts.get(first.categoryId) ?? 0;
+      const secondCount = topicCounts.get(second.categoryId) ?? 0;
+      return firstCount - secondCount || compareNews(first, second);
+    });
+
+    const next = candidates[0];
+
+    if (!next) {
+      break;
+    }
+
+    selected.push(next);
+    selectedIds.add(next.id);
+    topicCounts.set(next.categoryId, (topicCounts.get(next.categoryId) ?? 0) + 1);
+  }
+
+  for (const article of sorted) {
+    if (selected.length >= newsSelectionSize) {
+      break;
+    }
+
+    if (!selectedIds.has(article.id)) {
+      selected.push(article);
+      selectedIds.add(article.id);
+    }
+  }
+
+  return selected.sort(compareNews);
+}
+
 export function rankNews(articles, interests, ratings) {
   const topicRatings = getTopicRatings(ratings, interests);
 
@@ -54,16 +112,29 @@ export function rankNews(articles, interests, ratings) {
     const row = topicRatings.find((item) => item.id === topic.id);
     const hasFeedback = row.positive > 0 || row.negative > 0;
     const reason = row.base ? `По интересу «${topic.name}»${hasFeedback ? ' · учтены ваши оценки' : ''}` : hasFeedback ? 'Учтены ваши оценки темы' : 'Другая тема';
+
     return { ...article, categoryId: topic.id, category: topic.name, priority: row.score, reason };
-  }).sort((first, second) => {
-    const firstDate = first.publishedAt ? Date.parse(first.publishedAt) : -Infinity;
-    const secondDate = second.publishedAt ? Date.parse(second.publishedAt) : -Infinity;
-    return second.priority - first.priority || secondDate - firstDate || first.id.localeCompare(second.id);
-  });
+  }).sort(compareNews);
 }
 
 export function appendNewsBatch(displayed, ranked, size = 3) {
-  const displayedIds = new Set(displayed.map((article) => article.id));
-  const remaining = ranked.filter((article) => !displayedIds.has(article.id));
-  return [...displayed, ...remaining.slice(0, size)];
+  const result = [...displayed];
+  const selectedIds = new Set(displayed.map((article) => article.id));
+  let remaining = ranked.filter((article) => !selectedIds.has(article.id));
+  const targetLength = displayed.length + size;
+
+  while (result.length < targetLength && remaining.length > 0) {
+    const batch = selectNewsBatch(result, remaining);
+    const added = batch.slice(0, targetLength - result.length);
+
+    result.push(...added);
+
+    for (const article of added) {
+      selectedIds.add(article.id);
+    }
+
+    remaining = remaining.filter((article) => !selectedIds.has(article.id));
+  }
+
+  return result;
 }

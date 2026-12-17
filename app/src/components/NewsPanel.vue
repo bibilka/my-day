@@ -5,6 +5,7 @@ import { useNews } from '../news/useNews';
 import { appendNewsBatch, getNewsTopic, rankNews } from '../news/newsRanking';
 
 const newsBatchSize = 3;
+const newsSelectionSize = 12;
 const props = defineProps({ userData: { type: Object, required: true } });
 const { articles, feeds, status, revision, load } = useNews();
 const { blocked, adaptationRevision } = props.userData;
@@ -12,6 +13,7 @@ const interests = computed(() => props.userData.state.value.profile?.interests ?
 const ratings = computed(() => props.userData.state.value.newsRatings);
 const selectionKey = computed(() => [...interests.value].sort().join('|'));
 const displayedArticles = ref([]);
+const pendingArticles = ref([]);
 const ratingError = ref('');
 
 function formatDate(value) {
@@ -19,7 +21,12 @@ function formatDate(value) {
 }
 
 const rankedArticles = computed(() => rankNews(articles.value, interests.value, ratings.value).map((article) => ({ ...article, dateLabel: formatDate(article.publishedAt) })));
-const orderedArticles = computed(() => appendNewsBatch(displayedArticles.value, rankedArticles.value, rankedArticles.value.length));
+const orderedArticles = computed(() => {
+  const selected = [...displayedArticles.value, ...pendingArticles.value];
+  const selectedIds = new Set(selected.map((article) => article.id));
+
+  return [...selected, ...rankedArticles.value.filter((article) => !selectedIds.has(article.id))];
+});
 
 const emptyMessage = computed(() => {
   if (status.value === 'loading' || status.value === 'idle') {
@@ -32,7 +39,14 @@ const emptyMessage = computed(() => {
 });
 
 function showMore() {
-  displayedArticles.value = appendNewsBatch(displayedArticles.value, rankedArticles.value, newsBatchSize);
+  if (pendingArticles.value.length === 0) {
+    const selected = appendNewsBatch(displayedArticles.value, rankedArticles.value, newsSelectionSize);
+    pendingArticles.value = selected.slice(displayedArticles.value.length);
+  }
+
+  const next = pendingArticles.value.slice(0, newsBatchSize);
+  pendingArticles.value = pendingArticles.value.slice(newsBatchSize);
+  displayedArticles.value = [...displayedArticles.value, ...next];
 }
 
 function rateArticle(articleId, value) {
@@ -46,8 +60,10 @@ function rateArticle(articleId, value) {
 }
 
 watch([revision, selectionKey, adaptationRevision], () => {
-  displayedArticles.value = rankedArticles.value.slice(0, newsBatchSize);
+  displayedArticles.value = [];
+  pendingArticles.value = [];
   ratingError.value = '';
+  showMore();
 });
 
 onMounted(() => load());
