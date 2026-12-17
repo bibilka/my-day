@@ -7,6 +7,8 @@ services:
       target: web
     ports:
       - "127.0.0.1:8080:80"
+    volumes:
+      - ./app/dist:/usr/share/nginx/html:ro
     depends_on:
       - app
 
@@ -16,3 +18,15 @@ services:
       target: api
     environment:
       NODE_ENV: production
+
+  frontend:
+    image: node:24.23.0-bookworm-slim
+    profiles:
+      - tools
+    working_dir: /app
+    environment:
+      HOME: /tmp
+      npm_config_cache: /tmp/npm-cache
+    volumes:
+      - ./app:/app
+    command: sh -c "npm ci && npm run build"
