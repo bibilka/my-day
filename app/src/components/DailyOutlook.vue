@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue';
 import { getDailyOutlook } from '../outlook/dailyOutlook';
+import { zodiacIconPaths } from '../data/zodiacIcons';
 import { parseDate } from '../utils/calendarDate';
 
 const props = defineProps({ selectedDate: { type: String, required: true }, profile: { type: Object, required: true } });
@@ -34,8 +35,7 @@ const dateLabel = computed(() => parseDate(props.selectedDate)?.toLocaleDateStri
 
     <div class="outlook__horoscope">
       <svg class="outlook__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <circle cx="12" cy="15" r="6" />
-        <path d="M3 3c0 4 4 6 9 6s9-2 9-6" />
+        <path :d="zodiacIconPaths[outlook.sign]" />
       </svg>
       <div class="outlook__horoscope-content">
         <h3>{{ outlook.sign }} · {{ dateLabel }}</h3>
