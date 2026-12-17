@@ -10,7 +10,7 @@ const dateLabel = computed(() => parseDate(props.selectedDate)?.toLocaleDateStri
 </script>
 
 <template>
-  <section v-if="outlook" class="outlook" aria-labelledby="outlook-title">
+  <section v-if="outlook" v-content-feedback="[selectedDate, outlook?.sign, outlook?.mood, outlook?.horoscope]" class="outlook" aria-labelledby="outlook-title">
     <header class="outlook__header">
       <svg class="outlook__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
         <circle cx="12" cy="12" r="4" />

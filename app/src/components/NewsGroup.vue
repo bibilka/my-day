@@ -1,21 +1,21 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed } from 'vue';
 import NewsCard from './NewsCard.vue';
 
-const props = defineProps({ id: { type: String, required: true }, title: { type: String, required: true }, description: { type: String, default: '' }, items: { type: Array, required: true }, batchSize: { type: Number, required: true }, moreLabel: { type: String, required: true }, secondary: { type: Boolean, default: false } });
+const emit = defineEmits(['more', 'rate']);
+const props = defineProps({ id: { type: String, required: true }, title: { type: String, required: true }, description: { type: String, default: '' }, items: { type: Array, required: true }, moreLabel: { type: String, required: true }, secondary: { type: Boolean, default: false }, emptyMessage: { type: String, default: 'В этом разделе пока нет новостей.' }, visibleCount: { type: Number, required: true }, ratings: { type: Object, required: true }, ratingDisabled: { type: Boolean, default: false } });
 
-const visibleCount = ref(props.batchSize);
-const visibleItems = computed(() => props.items.slice(0, visibleCount.value));
+const visibleItems = computed(() => props.items.slice(0, props.visibleCount));
 const hasMore = computed(() => visibleItems.value.length < props.items.length);
 const countLabel = computed(() => {
-  const count = visibleItems.value.length;
+  const count = props.items.length;
   const forms = { one: 'новость', few: 'новости', many: 'новостей', other: 'новости' };
 
   return `${count} ${forms[new Intl.PluralRules('ru').select(count)]}`;
 });
 
 function showMore() {
-  visibleCount.value = Math.min(visibleCount.value + props.batchSize, props.items.length);
+  emit('more');
 }
 </script>
 
@@ -36,10 +36,10 @@ function showMore() {
     </header>
 
     <div class="news-group__content">
-      <div v-if="visibleItems.length" class="news-group__list">
-        <NewsCard v-for="article in visibleItems" :key="article.id" :article="article" />
-      </div>
-      <p v-else class="news-group__empty">В этом разделе пока нет новостей.</p>
+      <TransitionGroup v-if="visibleItems.length" name="list" tag="div" class="news-group__list">
+        <NewsCard v-for="article in visibleItems" :key="article.id" :article="article" :rating="ratings[article.id]?.rating ?? 0" :rating-disabled="ratingDisabled" @rate="$emit('rate', article.id, $event)" />
+      </TransitionGroup>
+      <p v-else class="news-group__empty">{{ emptyMessage }}</p>
 
       <button v-if="hasMore" class="news-group__more" type="button" @click="showMore">{{ moreLabel }}</button>
     </div>

@@ -1,13 +1,29 @@
 <script setup>
-import { ref } from 'vue';
+import { computed } from 'vue';
+import { safeNewsUrl } from '../news/newsApi';
 
-defineProps({ article: { type: Object, required: true } });
+const props = defineProps({ article: { type: Object, required: true }, rating: { type: Number, default: 0 }, ratingDisabled: { type: Boolean, default: false } });
+defineEmits(['rate']);
+const articleUrl = computed(() => safeNewsUrl(props.article.url));
+const descriptionPreview = computed(() => {
+  const text = props.article.description;
+  let count = 0;
+  let end = 0;
 
-const rating = ref(0);
+  for (const character of text) {
+    if (!/\s/u.test(character)) {
+      count += 1;
 
-function rate(value) {
-  rating.value = rating.value === value ? 0 : value;
-}
+      if (count > 350) {
+        return `${text.slice(0, end).trimEnd()}...`;
+      }
+    }
+
+    end += character.length;
+  }
+
+  return text;
+});
 </script>
 
 <template>
@@ -15,23 +31,24 @@ function rate(value) {
     <div class="news-card__meta">
       <span class="news-card__category">{{ article.category }}</span>
       <span aria-hidden="true">·</span>
-      <time :datetime="article.publishedAt">{{ article.dateLabel }}</time>
+      <time v-if="article.publishedAt" :datetime="article.publishedAt">{{ article.dateLabel }}</time>
+      <span v-else>{{ article.dateLabel }}</span>
     </div>
 
     <h4 :id="`news-title-${article.id}`">{{ article.title }}</h4>
-    <p v-if="article.description" class="news-card__description">{{ article.description }}</p>
+    <p v-if="descriptionPreview" class="news-card__description">{{ descriptionPreview }}</p>
     <p class="news-card__reason">{{ article.reason }}</p>
 
     <footer class="news-card__footer">
-      <a v-if="article.url" class="news-card__link" :href="article.url" target="_blank" rel="noopener noreferrer">
+      <a v-if="articleUrl" class="news-card__link" :href="articleUrl" target="_blank" rel="noopener noreferrer">
         Читать в источнике <span aria-hidden="true">↗</span>
       </a>
-      <span v-else class="news-card__link news-card__link--disabled" aria-disabled="true" title="Для тестовых публикаций ссылка недоступна">
+      <span v-else class="news-card__link news-card__link--disabled" aria-disabled="true" title="Ссылка на источник недоступна">
         Читать в источнике <span aria-hidden="true">↗</span>
       </span>
 
       <div class="news-card__ratings" role="group" :aria-label="`Оценка новости «${article.title}»`">
-        <button v-for="value in [1, -1]" :key="value" class="news-card__rating" :class="{ 'news-card__rating--active': rating === value, 'news-card__rating--negative': value === -1 }" type="button" :aria-pressed="rating === value" :aria-label="value === 1 ? 'Интересно' : 'Не интересно'" :title="value === 1 ? 'Интересно' : 'Не интересно'" @click="rate(value)">
+        <button v-for="value in [1, -1]" :key="value" class="news-card__rating" :class="{ 'news-card__rating--active': rating === value, 'news-card__rating--negative': value === -1 }" type="button" :aria-pressed="rating === value" :disabled="ratingDisabled" :aria-label="value === 1 ? 'Интересно' : 'Не интересно'" :title="rating === value ? 'Снять оценку' : value === 1 ? 'Повысить приоритет темы' : 'Понизить приоритет темы'" @click="$emit('rate', value)">
           <svg :class="{ 'news-card__thumb--down': value === -1 }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M7 10v11H3V10h4Zm0 0 5-7a2 2 0 0 1 2 2v4h5a2 2 0 0 1 2 2l-1 8a2 2 0 0 1-2 2H7" />
           </svg>
@@ -138,6 +155,11 @@ h4 {
   color: var(--color-text-muted);
 }
 
+.news-card__rating:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .news-card__rating svg {
   width: 23px;
   height: 23px;
@@ -152,7 +174,7 @@ h4 {
   --rating-hover: #F7E7E7;
 }
 
-.news-card__rating:hover {
+.news-card__rating:hover:not(:disabled) {
   background: var(--rating-hover);
   color: var(--rating-color);
 }

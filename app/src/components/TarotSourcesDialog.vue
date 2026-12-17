@@ -12,7 +12,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <dialog ref="dialog" class="tarot-sources" aria-labelledby="tarot-sources-title" @close="$emit('close')">
+  <dialog ref="dialog" v-content-feedback="[]" class="tarot-sources" aria-labelledby="tarot-sources-title" @close="$emit('close')">
     <header class="tarot-sources__header">
       <h2 id="tarot-sources-title">О трактовке и источниках</h2>
       <button class="tarot-sources__close" type="button" aria-label="Закрыть описание трактовки" autofocus @click="dialog.close()">

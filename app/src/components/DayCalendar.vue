@@ -76,7 +76,7 @@ function selectToday() {
 </script>
 
 <template>
-  <section class="calendar" aria-labelledby="calendar-title">
+  <section v-content-feedback="[monthTitle, allowFutureDates]" class="calendar" aria-labelledby="calendar-title">
     <header class="calendar__header">
       <div class="calendar__heading">
         <svg class="calendar__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

@@ -1,9 +1,9 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, nextTick, onMounted, ref } from 'vue';
 import { profileTopics } from '../data/profileTopics';
 import { getBirthDetails, getMaxBirthDate, getMinBirthDate, validateBirthDate } from '../profile/profile';
 
-const props = defineProps({ profile: { type: Object, default: null }, loadError: { type: String, default: '' }, storageBlocked: { type: Boolean, default: false }, saveProfile: { type: Function, required: true } });
+const props = defineProps({ profile: { type: Object, default: null }, loadError: { type: String, default: '' }, storageBlocked: { type: Boolean, default: false }, saveProfile: { type: Function, required: true }, userData: { type: Object, required: true } });
 defineEmits(['close', 'reload']);
 
 const dialog = ref(null);
@@ -14,8 +14,10 @@ const allowFutureDates = ref(props.profile?.allowFutureDates ?? false);
 const error = ref('');
 const saveError = ref('');
 const replaceConfirmed = ref(false);
-const ratings = profileTopics.map((topic) => ({ ...topic, positive: 0, negative: 0 }));
-const hasRatings = computed(() => ratings.some((row) => row.positive > 0 || row.negative > 0));
+const ratings = computed(() => props.userData.topicRatings.value);
+const hasRatings = computed(() => ratings.value.some((row) => row.positive > 0 || row.negative > 0));
+const resetDone = ref(false);
+const adaptationError = ref('');
 const minBirthDate = computed(() => getMinBirthDate());
 const maxBirthDate = computed(() => getMaxBirthDate());
 const birthDetails = computed(() => getBirthDetails(birthDate.value));
@@ -30,7 +32,7 @@ function submitProfile() {
   }
 
   if (props.storageBlocked || (props.loadError && !replaceConfirmed.value)) {
-    saveError.value = 'Сначала устраните ошибку чтения или подтвердите пересоздание профиля и сброс привычек и результатов карты и кубика.';
+    saveError.value = 'Сначала устраните ошибку чтения или подтвердите пересоздание профиля и сброс привычек, результатов карты и кубика и оценок новостей.';
     return;
   }
 
@@ -44,13 +46,27 @@ function submitProfile() {
   dialog.value.close();
 }
 
+async function resetAdaptation() {
+  adaptationError.value = '';
+  resetDone.value = false;
+
+  if (!props.userData.resetNewsRatings()) {
+    adaptationError.value = 'Не удалось сбросить оценки. Попробуйте позже.';
+    return;
+  }
+
+  resetDone.value = true;
+  await nextTick();
+  dateInput.value?.focus();
+}
+
 onMounted(() => {
   dialog.value.showModal();
 });
 </script>
 
 <template>
-  <dialog ref="dialog" class="profile" aria-labelledby="profile-title" @cancel="!profile && $event.preventDefault()" @close="$emit('close')">
+  <dialog ref="dialog" v-content-feedback="[ratings]" class="profile" aria-labelledby="profile-title" @cancel="!profile && $event.preventDefault()" @close="$emit('close')">
     <form novalidate @submit.prevent="submitProfile">
       <header class="profile__header">
         <h2 id="profile-title">Мой профиль</h2>
@@ -68,7 +84,7 @@ onMounted(() => {
           <button v-if="storageBlocked" class="profile__secondary" type="button" @click="$emit('reload')">Повторить чтение</button>
           <label v-if="!storageBlocked">
             <input v-model="replaceConfirmed" type="checkbox">
-            Пересоздать профиль и удалить привычки, отметки и результаты карты и кубика
+            Пересоздать профиль и удалить привычки, отметки, результаты карты и кубика и оценки новостей
           </label>
         </div>
         <section class="profile__section" aria-labelledby="profile-birth-title">
@@ -105,7 +121,7 @@ onMounted(() => {
 
         <section v-if="hasRatings" class="profile__section" aria-labelledby="profile-adaptation-title">
           <h3 id="profile-adaptation-title">Адаптация подборки</h3>
-          <p class="profile__subtitle">Учёт оценок подключим на этапе новостей</p>
+          <p class="profile__subtitle">Выбранная тема: +10. Лайк: +1, дизлайк: −1. Поправка по оценкам ограничена диапазоном от −20 до +20.</p>
 
           <div class="profile__table">
             <table>
@@ -117,6 +133,7 @@ onMounted(() => {
                       <path d="M7 10v11H3V10h4Zm0 0 5-7a2 2 0 0 1 2 2v4h5a2 2 0 0 1 2 2l-1 8a2 2 0 0 1-2 2H7" />
                     </svg>
                   </th>
+                  <th class="profile__rating-column" scope="col">Баллы</th>
                 </tr>
               </thead>
               <tbody>
@@ -124,16 +141,19 @@ onMounted(() => {
                   <td>{{ row.name }}</td>
                   <td class="profile__rating-column">{{ row.positive }}</td>
                   <td class="profile__rating-column">{{ row.negative }}</td>
+                  <td class="profile__rating-column">{{ row.score > 0 ? '+' + row.score : row.score }}</td>
                 </tr>
               </tbody>
             </table>
           </div>
 
           <div class="profile__reset-row">
-            <button class="profile__secondary" type="button" disabled>Сбросить адаптацию</button>
-            <p class="profile__reset-note" role="status">Пока нет сохранённых оценок</p>
+            <button class="profile__secondary" type="button" :disabled="storageBlocked" @click="resetAdaptation">Сбросить адаптацию</button>
+            <p class="profile__reset-note" role="status">Интересы, привычки и результаты карты и кубика сохраняются</p>
           </div>
+          <p v-if="adaptationError" class="profile__error" role="alert">{{ adaptationError }}</p>
         </section>
+        <p v-if="resetDone" class="profile__subtitle" role="status">Оценки сброшены. Подборка пересчитана.</p>
       </div>
 
       <p v-if="saveError" class="profile__error" role="alert">{{ saveError }}</p>

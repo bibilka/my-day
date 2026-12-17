@@ -1,14 +1,18 @@
 <script setup>
-import { computed, ref, watch } from 'vue';
+import { computed, onUnmounted, ref, watch } from 'vue';
 import DayCalendar from './components/DayCalendar.vue';
 import HabitsPanel from './components/HabitsPanel.vue';
 import DailyOutlook from './components/DailyOutlook.vue';
 import TarotPanel from './components/TarotPanel.vue';
 import NewsPanel from './components/NewsPanel.vue';
 import ProfileDialog from './components/ProfileDialog.vue';
+import PageFeedback from './components/PageFeedback.vue';
+import { clearPageFeedback, pageFeedbackActive } from './composables/pageFeedback';
 import { useUserData } from './storage/useUserData';
 import { useToday } from './composables/useToday';
 import { formatDate, isAvailableDate } from './utils/calendarDate';
+
+onUnmounted(clearPageFeedback);
 
 const userData = useUserData();
 const { profile, loadError, blocked, revision, reload, saveProfile } = userData;
@@ -29,7 +33,7 @@ watch([() => profile.value?.allowFutureDates, todayDate], () => {
 </script>
 
 <template>
-  <main class="page">
+  <main class="page" :data-page-busy="pageFeedbackActive ? '' : undefined">
     <section v-if="profile" class="day-panel" aria-labelledby="day-title">
       <header class="day-panel__header">
         <div class="day-panel__brand">
@@ -60,8 +64,9 @@ watch([() => profile.value?.allowFutureDates, todayDate], () => {
       </div>
     </section>
 
-    <NewsPanel v-if="profile" />
-    <ProfileDialog v-if="!profile || profileOpen" :key="revision" :profile="profile" :load-error="loadError" :storage-blocked="blocked" :save-profile="saveProfile" @reload="reload" @close="profileOpen = false" />
+    <NewsPanel v-if="profile" :user-data="userData" />
+    <ProfileDialog v-if="!profile || profileOpen" :key="revision" :profile="profile" :load-error="loadError" :storage-blocked="blocked" :save-profile="saveProfile" :user-data="userData" @reload="reload" @close="profileOpen = false" />
+    <PageFeedback />
   </main>
 </template>
 

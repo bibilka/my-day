@@ -82,7 +82,7 @@ function reloadHabits() {
 </script>
 
 <template>
-  <section v-if="isAvailableDate(selectedDate, allowFutureDates)" class="habits" aria-labelledby="habits-title">
+  <section v-if="isAvailableDate(selectedDate, allowFutureDates)" v-content-feedback="[selectedDate, habits, completions]" class="habits" aria-labelledby="habits-title">
     <header class="habits__header">
       <svg class="habits__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <circle cx="12" cy="12" r="9" />
@@ -97,7 +97,7 @@ function reloadHabits() {
       <button class="habits__cancel" type="button" @click="reloadHabits">Повторить чтение</button>
     </div>
 
-    <ul v-if="habits.length" class="habits__list">
+    <TransitionGroup v-if="habits.length" name="list" tag="ul" class="habits__list">
       <li v-for="habit in habitRows" :key="habit.id" class="habits__row" :class="{ 'habits__row--completed': habit.completed }">
         <label class="habits__label">
           <input :checked="habit.completed" class="habits__checkbox" type="checkbox" :disabled="blocked" @change="toggleHabit(habit, $event)">
@@ -117,7 +117,7 @@ function reloadHabits() {
           </button>
         </div>
       </li>
-    </ul>
+    </TransitionGroup>
     <p v-else-if="!blocked" class="habits__empty">Вы ещё не добавили привычки.</p>
 
     <form v-if="isAdding" class="habits__form" @submit.prevent="addHabit">

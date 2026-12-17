@@ -18,6 +18,9 @@ services:
       target: api
     environment:
       NODE_ENV: production
+      NEWS_CACHE_DIR: /app/data/news
+    volumes:
+      - ./data/news:/app/data/news
 
   frontend:
     image: node:24.23.0-bookworm-slim

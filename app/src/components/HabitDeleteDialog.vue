@@ -15,7 +15,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <dialog ref="dialog" class="habit-delete" aria-labelledby="habit-delete-title" aria-describedby="habit-delete-name habit-delete-note" @close="$emit('close')">
+  <dialog ref="dialog" v-content-feedback="[habitName]" class="habit-delete" aria-labelledby="habit-delete-title" aria-describedby="habit-delete-name habit-delete-note" @close="$emit('close')">
     <div class="habit-delete__header">
       <h2 id="habit-delete-title">Удалить привычку?</h2>
       <button class="habit-delete__close" type="button" aria-label="Закрыть подтверждение удаления" @click="dialog.close()">

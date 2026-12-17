@@ -65,7 +65,7 @@ async function rollDice() {
 </script>
 
 <template>
-  <section v-if="isAvailableDate(selectedDate, allowFutureDates)" class="tarot" aria-labelledby="tarot-title">
+  <section v-if="isAvailableDate(selectedDate, allowFutureDates)" v-content-feedback="[selectedDate, stage]" class="tarot" aria-labelledby="tarot-title">
     <header class="tarot__header">
       <svg class="tarot__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <rect x="4" y="3" width="13" height="17" rx="2" transform="rotate(-10 10.5 11.5)" />

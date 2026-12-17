@@ -26,6 +26,8 @@ RUN npm ci --omit=dev
 
 COPY --chown=node:node app/server ./server
 
+RUN mkdir -p /app/data/news && chown node:node /app/data/news
+
 USER node
 
 EXPOSE 3000

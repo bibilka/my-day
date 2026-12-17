@@ -1,4 +1,5 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { changeNewsRating, getTopicRatings } from '../news/newsRanking';
 import { emptyUserData, loadUserData, saveUserData, userDataKey } from './userDataStorage';
 
 export function useUserData() {
@@ -8,6 +9,7 @@ export function useUserData() {
   const storageError = ref('');
   const blocked = ref(loaded.blocked);
   const revision = ref(0);
+  const adaptationRevision = ref(0);
   let snapshot = loaded.snapshot;
 
   function reload() {
@@ -50,11 +52,31 @@ export function useUserData() {
 
   function saveProfile(profile, replaceConfirmed = false) {
     if (loadError.value && !blocked.value && !replaceConfirmed) {
-      return 'Подтвердите пересоздание профиля и сброс привычек и результатов карты и кубика.';
+      return 'Подтвердите пересоздание профиля и сброс привычек, результатов карты и кубика и оценок новостей.';
     }
 
     const nextState = state.value.profile ? state.value : emptyUserData();
     return commit({ ...nextState, profile }) ? '' : storageError.value;
+  }
+
+  function rateNews(articleId, category, value) {
+    const newsRatings = changeNewsRating(state.value.newsRatings, articleId, category, value);
+
+    if (!newsRatings || !state.value.profile) {
+      storageError.value = 'Не удалось сохранить оценку новости.';
+      return false;
+    }
+
+    return commit({ ...state.value, newsRatings });
+  }
+
+  function resetNewsRatings() {
+    if (!state.value.profile || !commit({ ...state.value, newsRatings: {} })) {
+      return false;
+    }
+
+    adaptationRevision.value += 1;
+    return true;
   }
 
   function onStorage(event) {
@@ -66,5 +88,5 @@ export function useUserData() {
   onMounted(() => window.addEventListener('storage', onStorage));
   onUnmounted(() => window.removeEventListener('storage', onStorage));
 
-  return { state, profile: computed(() => state.value.profile), loadError, storageError, blocked, revision, reload, commit, saveProfile };
+  return { state, profile: computed(() => state.value.profile), topicRatings: computed(() => getTopicRatings(state.value.newsRatings, state.value.profile?.interests ?? [])), loadError, storageError, blocked, revision, adaptationRevision, reload, commit, saveProfile, rateNews, resetNewsRatings };
 }

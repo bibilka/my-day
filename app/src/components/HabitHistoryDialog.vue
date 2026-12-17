@@ -6,8 +6,10 @@ const props = defineProps({ habit: { type: Object, required: true }, selectedDat
 defineEmits(['close']);
 
 const dialog = ref(null);
+const historyViewport = ref(null);
 const selected = parseDate(props.selectedDate);
 const visibleMonth = ref(createDate(selected.getFullYear(), selected.getMonth()));
+const visibleMonthKey = computed(() => formatDate(visibleMonth.value).slice(0, 7));
 const createdLabel = computed(() => parseDate(props.habit.createdAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }));
 const monthTitle = computed(() => {
   const month = visibleMonth.value.toLocaleDateString('ru-RU', { month: 'long' });
@@ -41,6 +43,19 @@ const rows = computed(() => {
   });
 });
 
+function lockHistoryHeight() {
+  const viewport = historyViewport.value;
+  viewport.style.height = `${viewport.getBoundingClientRect().height}px`;
+}
+
+function resizeHistory(element) {
+  historyViewport.value.style.height = `${element.getBoundingClientRect().height}px`;
+}
+
+function releaseHistoryHeight() {
+  historyViewport.value.style.height = '';
+}
+
 function changeMonth(offset) {
   const nextMonth = createDate(visibleMonth.value.getFullYear(), visibleMonth.value.getMonth() + offset);
 
@@ -55,7 +70,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <dialog ref="dialog" class="habit-history" aria-labelledby="habit-history-title" aria-describedby="habit-history-note" @close="$emit('close')">
+  <dialog ref="dialog" v-content-feedback="[completedDates, allowFutureDates]" class="habit-history" aria-labelledby="habit-history-title" aria-describedby="habit-history-note" @close="$emit('close')">
     <div class="habit-history__content">
       <header class="habit-history__header">
         <p class="habit-history__eyebrow">История привычки</p>
@@ -83,28 +98,34 @@ onMounted(() => {
         </button>
       </nav>
 
-      <div v-if="rows.length" class="habit-history__table">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Дата</th>
-              <th scope="col">Выполнение</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="row in rows" :key="row.date">
-              <td>{{ row.label }}</td>
-              <td>
-                <span class="habit-history__status" :class="{ 'habit-history__status--completed': row.completed }">
-                  <span class="habit-history__mark" aria-hidden="true">{{ row.completed ? '✓' : '—' }}</span>
-                  {{ row.completed ? 'Выполнено' : 'Не отмечено' }}
-                </span>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+      <div ref="historyViewport" class="habit-history__viewport">
+        <Transition name="history-month" mode="out-in" @before-leave="lockHistoryHeight" @enter="resizeHistory" @after-enter="releaseHistoryHeight">
+          <div :key="visibleMonthKey" class="habit-history__month-panel">
+            <div v-if="rows.length" class="habit-history__table">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Дата</th>
+                    <th scope="col">Выполнение</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="row in rows" :key="row.date">
+                    <td>{{ row.label }}</td>
+                    <td>
+                      <span class="habit-history__status" :class="{ 'habit-history__status--completed': row.completed }">
+                        <span class="habit-history__mark" aria-hidden="true">{{ row.completed ? '✓' : '—' }}</span>
+                        {{ row.completed ? 'Выполнено' : 'Не отмечено' }}
+                      </span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p v-else class="habit-history__empty">За этот месяц пока нет данных.</p>
+          </div>
+        </Transition>
       </div>
-      <p v-else class="habit-history__empty">За этот месяц пока нет данных.</p>
 
       <p id="habit-history-note" class="habit-history__note">Отсутствие отметки не означает, что привычка не выполнена.</p>
 
@@ -207,6 +228,7 @@ h2 {
 }
 
 .habit-history__months p {
+  min-width: 210px;
   margin: 0;
   padding: 8px 20px;
   border-radius: 10px;
@@ -214,6 +236,49 @@ h2 {
   text-align: center;
   font-size: 20px;
   font-weight: 700;
+}
+
+.habit-history__viewport {
+  overflow: hidden;
+  transition: height 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.habit-history__month-panel {
+  display: flow-root;
+}
+
+.habit-history__month-panel .habit-history__empty {
+  margin: 0;
+  padding: 12px 0;
+}
+
+.history-month-enter-active {
+  transition: opacity 240ms ease, transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.history-month-leave-active {
+  transition: opacity 120ms ease;
+}
+
+.history-month-enter-from {
+  opacity: 0;
+  transform: translateY(4px);
+}
+
+.history-month-leave-to {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .habit-history__viewport,
+  .history-month-enter-active,
+  .history-month-leave-active {
+    transition: none;
+  }
+
+  .history-month-enter-from {
+    transform: none;
+  }
 }
 
 .habit-history__table {
@@ -315,6 +380,7 @@ tr + tr td {
   }
 
   .habit-history__months p {
+    min-width: 0;
     flex: 1;
     padding: 10px 4px;
     font-size: 17px;
