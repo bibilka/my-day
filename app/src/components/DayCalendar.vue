@@ -1,13 +1,23 @@
 <script setup>
-import { computed, ref } from 'vue';
-import { createDate, formatDate, parseDate } from '../utils/calendarDate';
+import { computed, ref, watch } from 'vue';
+import { createDate, formatDate, isAvailableDate, parseDate } from '../utils/calendarDate';
+import { useToday } from '../composables/useToday';
 
+const props = defineProps({ allowFutureDates: { type: Boolean, default: false } });
 const selectedDate = defineModel({ type: String, required: true });
 
 const weekdays = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'];
 const initialDate = parseDate(selectedDate.value);
 const visibleMonth = ref(createDate(initialDate.getFullYear(), initialDate.getMonth()));
-const todayDate = ref(formatDate());
+const todayDate = useToday();
+const canGoNext = computed(() => props.allowFutureDates || formatDate(visibleMonth.value).slice(0, 7) < todayDate.value.slice(0, 7));
+
+watch([selectedDate, () => props.allowFutureDates, todayDate], () => {
+  if (!props.allowFutureDates && formatDate(visibleMonth.value).slice(0, 7) > todayDate.value.slice(0, 7)) {
+    const date = parseDate(selectedDate.value);
+    visibleMonth.value = createDate(date.getFullYear(), date.getMonth());
+  }
+});
 
 const monthTitle = computed(() => {
   const month = visibleMonth.value.toLocaleDateString('ru-RU', { month: 'long' });
@@ -43,8 +53,16 @@ const days = computed(() => {
 function changeMonth(offset) {
   const nextMonth = createDate(visibleMonth.value.getFullYear(), visibleMonth.value.getMonth() + offset);
 
-  if (nextMonth.getFullYear() >= 1 && nextMonth.getFullYear() <= 9999) {
+  if (nextMonth.getFullYear() >= 1 && nextMonth.getFullYear() <= 9999 && (props.allowFutureDates || formatDate(nextMonth) <= formatDate())) {
     visibleMonth.value = nextMonth;
+  }
+}
+
+function selectDate(date) {
+  todayDate.value = formatDate();
+
+  if (isAvailableDate(date, props.allowFutureDates)) {
+    selectedDate.value = date;
   }
 }
 
@@ -74,7 +92,7 @@ function selectToday() {
             <path d="m14 6-6 6 6 6" />
           </svg>
         </button>
-        <button class="calendar__arrow" type="button" aria-label="Следующий месяц" @click="changeMonth(1)">
+        <button class="calendar__arrow" type="button" aria-label="Следующий месяц" :disabled="!canGoNext" @click="changeMonth(1)">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="m10 6 6 6-6 6" />
           </svg>
@@ -89,7 +107,7 @@ function selectToday() {
 
     <div class="calendar__days">
       <template v-for="(day, index) in days" :key="day ? day.date : `empty-${index}`">
-        <button v-if="day" class="calendar__day" :class="{ 'calendar__weekend': day.weekend, 'calendar__day--today': day.date === todayDate, 'calendar__day--selected': day.date === selectedDate }" type="button" :aria-label="day.label" :aria-pressed="day.date === selectedDate" :aria-current="day.date === todayDate ? 'date' : undefined" @click="selectedDate = day.date">
+        <button v-if="day" class="calendar__day" :class="{ 'calendar__weekend': day.weekend, 'calendar__day--today': day.date === todayDate, 'calendar__day--selected': day.date === selectedDate }" type="button" :disabled="!allowFutureDates && day.date > todayDate" :aria-label="day.label" :aria-pressed="day.date === selectedDate" :aria-current="day.date === todayDate ? 'date' : undefined" @click="selectDate(day.date)">
           {{ day.day }}
         </button>
         <span v-else aria-hidden="true"></span>
@@ -204,9 +222,9 @@ h2 {
   color: var(--color-primary);
 }
 
-.calendar__arrow:hover,
+.calendar__arrow:hover:not(:disabled),
 .calendar__today:hover,
-.calendar__day:hover {
+.calendar__day:hover:not(:disabled) {
   background: var(--color-primary-light);
 }
 
@@ -218,6 +236,13 @@ h2 {
 .calendar__day--selected:hover {
   background: var(--color-primary);
   color: var(--color-surface);
+}
+
+.calendar__day:disabled,
+.calendar__arrow:disabled {
+  color: var(--color-text-muted);
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 @media (max-width: 599px) {

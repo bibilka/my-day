@@ -72,7 +72,7 @@ export function validateBirthDate(value, today = new Date()) {
 }
 
 export function isValidProfile(profile) {
-  return profile !== null && typeof profile === 'object' && !Array.isArray(profile) && validateBirthDate(profile.birthDate) === '' && Array.isArray(profile.interests) && profile.interests.every((id) => profileTopics.some((topic) => topic.id === id)) && new Set(profile.interests).size === profile.interests.length;
+  return profile !== null && typeof profile === 'object' && !Array.isArray(profile) && validateBirthDate(profile.birthDate) === '' && Array.isArray(profile.interests) && profile.interests.every((id) => profileTopics.some((topic) => topic.id === id)) && new Set(profile.interests).size === profile.interests.length && typeof profile.allowFutureDates === 'boolean';
 }
 
 export function getZodiacSign(value) {

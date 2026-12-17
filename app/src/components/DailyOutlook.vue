@@ -5,7 +5,7 @@ import { zodiacIconPaths } from '../data/zodiacIcons';
 import { parseDate } from '../utils/calendarDate';
 
 const props = defineProps({ selectedDate: { type: String, required: true }, profile: { type: Object, required: true } });
-const outlook = computed(() => getDailyOutlook(props.selectedDate, props.profile.birthDate));
+const outlook = computed(() => getDailyOutlook(props.selectedDate, props.profile.birthDate, props.profile.allowFutureDates));
 const dateLabel = computed(() => parseDate(props.selectedDate)?.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }) ?? '');
 </script>
 

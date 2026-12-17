@@ -18,3 +18,7 @@ export function parseDate(value) {
   const date = createDate(year, month - 1, day);
   return year > 0 && formatDate(date) === value ? date : null;
 }
+
+export function isAvailableDate(value, allowFutureDates = false) {
+  return Boolean(parseDate(value)) && (allowFutureDates === true || value <= formatDate());
+}

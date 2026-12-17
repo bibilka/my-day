@@ -1,8 +1,8 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
-import { createDate, formatDate, parseDate } from '../utils/calendarDate';
+import { createDate, formatDate, isAvailableDate, parseDate } from '../utils/calendarDate';
 
-const props = defineProps({ habit: { type: Object, required: true }, selectedDate: { type: String, required: true }, completedDates: { type: Array, required: true } });
+const props = defineProps({ habit: { type: Object, required: true }, selectedDate: { type: String, required: true }, completedDates: { type: Array, required: true }, allowFutureDates: { type: Boolean, default: false } });
 defineEmits(['close']);
 
 const dialog = ref(null);
@@ -19,7 +19,7 @@ const rows = computed(() => {
   const year = visibleMonth.value.getFullYear();
   const month = visibleMonth.value.getMonth();
   const monthKey = formatDate(visibleMonth.value).slice(0, 7);
-  const monthDates = props.completedDates.filter((date) => date.slice(0, 7) === monthKey);
+  const monthDates = props.completedDates.filter((date) => date.slice(0, 7) === monthKey && isAvailableDate(date, props.allowFutureDates));
   if (!monthDates.length) {
     return [];
   }

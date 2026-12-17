@@ -1,17 +1,10 @@
 <script setup>
 import { onMounted, ref } from 'vue';
+import { diceMeanings } from '../data/dice';
 
 defineEmits(['close']);
 
 const dialog = ref(null);
-const diceMeanings = [
-  'Начало чего-либо',
-  'Взаимный обмен и уступки',
-  'Рост или продвижение',
-  'Закрепление достигнутого',
-  'Трудности или потрясение',
-  'Восстановление гармонии',
-];
 
 onMounted(() => {
   dialog.value.showModal();
@@ -45,9 +38,9 @@ onMounted(() => {
         </tr>
       </thead>
       <tbody>
-        <tr v-for="(meaning, index) in diceMeanings" :key="index">
-          <td>{{ index + 1 }}</td>
-          <td>{{ meaning }}</td>
+        <tr v-for="meaning in diceMeanings" :key="meaning.value">
+          <td>{{ meaning.value }}</td>
+          <td>{{ meaning.clarification }}</td>
         </tr>
       </tbody>
     </table>

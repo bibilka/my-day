@@ -50,7 +50,7 @@ export function useUserData() {
 
   function saveProfile(profile, replaceConfirmed = false) {
     if (loadError.value && !blocked.value && !replaceConfirmed) {
-      return 'Подтвердите пересоздание профиля и сброс привычек.';
+      return 'Подтвердите пересоздание профиля и сброс привычек и результатов карты и кубика.';
     }
 
     const nextState = state.value.profile ? state.value : emptyUserData();

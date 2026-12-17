@@ -1,6 +1,6 @@
 import { dailyMoods, horoscopesBySign } from '../data/dailyOutlook';
 import { getZodiacSign } from '../profile/profile';
-import { parseDate } from '../utils/calendarDate';
+import { isAvailableDate } from '../utils/calendarDate';
 
 function getTextIndex(key, length) {
   let hash = 2166136261;
@@ -12,11 +12,11 @@ function getTextIndex(key, length) {
   return hash % length;
 }
 
-export function getDailyOutlook(date, birthDate) {
+export function getDailyOutlook(date, birthDate, allowFutureDates = false) {
   const sign = getZodiacSign(birthDate);
   const texts = horoscopesBySign[sign];
 
-  if (!parseDate(date) || !texts) {
+  if (!isAvailableDate(date, allowFutureDates) || !texts) {
     return null;
   }
 

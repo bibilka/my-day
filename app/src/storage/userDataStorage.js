@@ -1,16 +1,17 @@
 import { isValidProfile } from '../profile/profile';
 import { isValidHabitsState } from '../habits/habits';
+import { isValidTarotResults } from '../tarot/tarot';
 
 export const userDataKey = 'my-day.data';
-const schemaVersion = 1;
-const recoveryMessage = 'Профиль или привычки повреждены либо имеют неподдерживаемый формат. Нужно заполнить профиль заново. При сохранении старые привычки и отметки будут сброшены.';
+const schemaVersion = 3;
+const recoveryMessage = 'Профиль, привычки или результаты Таро повреждены либо имеют неподдерживаемый формат. Нужно заполнить профиль заново. При сохранении привычки, отметки и результаты карты и кубика будут сброшены.';
 
 export function emptyUserData() {
-  return { profile: null, habits: [], completions: {} };
+  return { profile: null, habits: [], completions: {}, tarotResults: {} };
 }
 
 function isValidUserData(state) {
-  return Boolean(state) && isValidProfile(state.profile) && isValidHabitsState(state);
+  return Boolean(state) && isValidProfile(state.profile) && isValidHabitsState(state) && isValidTarotResults(state.tarotResults);
 }
 
 export function loadUserData() {
@@ -35,7 +36,13 @@ export function loadUserData() {
     if (raw !== null) {
       const saved = JSON.parse(raw);
 
-      if (saved?.version !== schemaVersion || !isValidUserData(saved.state)) {
+      if ([1, 2].includes(saved?.version) && saved.state?.profile) {
+        saved.state = { ...saved.state, profile: { ...saved.state.profile, allowFutureDates: false }, ...(saved.version === 1 ? { tarotResults: {} } : {}) };
+      } else if (saved?.version !== schemaVersion) {
+        throw new Error('Unsupported user data version');
+      }
+
+      if (!isValidUserData(saved.state)) {
         throw new Error('Invalid user data');
       }
 
@@ -49,7 +56,7 @@ export function loadUserData() {
     // Чтение прежнего формата без записи: перенос произойдёт при следующем сохранении.
     const savedProfile = JSON.parse(profileRaw);
     const savedHabits = habitsRaw === null ? { version: 1, state: { habits: [], completions: {} } } : JSON.parse(habitsRaw);
-    const state = { profile: savedProfile?.profile, habits: savedHabits?.state?.habits, completions: savedHabits?.state?.completions };
+    const state = { profile: { ...savedProfile?.profile, allowFutureDates: false }, habits: savedHabits?.state?.habits, completions: savedHabits?.state?.completions, tarotResults: {} };
 
     if (savedProfile?.version !== 1 || savedHabits?.version !== 1 || !isValidUserData(state)) {
       throw new Error('Invalid legacy user data');
@@ -63,7 +70,7 @@ export function loadUserData() {
 
 export function saveUserData(state, snapshot) {
   if (!isValidUserData(state)) {
-    return { error: 'Данные профиля или привычек не прошли проверку.' };
+    return { error: 'Данные профиля, привычек или результатов Таро не прошли проверку.' };
   }
 
   const current = loadUserData();

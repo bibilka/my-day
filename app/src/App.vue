@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import DayCalendar from './components/DayCalendar.vue';
 import HabitsPanel from './components/HabitsPanel.vue';
 import DailyOutlook from './components/DailyOutlook.vue';
@@ -7,12 +7,25 @@ import TarotPanel from './components/TarotPanel.vue';
 import NewsPanel from './components/NewsPanel.vue';
 import ProfileDialog from './components/ProfileDialog.vue';
 import { useUserData } from './storage/useUserData';
-import { formatDate } from './utils/calendarDate';
+import { useToday } from './composables/useToday';
+import { formatDate, isAvailableDate } from './utils/calendarDate';
 
-const selectedDate = ref(formatDate());
 const userData = useUserData();
 const { profile, loadError, blocked, revision, reload, saveProfile } = userData;
 const profileOpen = ref(false);
+const todayDate = useToday();
+const selectedDay = ref(formatDate());
+const selectedDate = computed({ get: () => selectedDay.value, set: (date) => {
+  if (isAvailableDate(date, profile.value?.allowFutureDates)) {
+    selectedDay.value = date;
+  }
+} });
+
+watch([() => profile.value?.allowFutureDates, todayDate], () => {
+  if (!isAvailableDate(selectedDay.value, profile.value?.allowFutureDates)) {
+    selectedDay.value = todayDate.value;
+  }
+}, { flush: 'sync' });
 </script>
 
 <template>
@@ -37,12 +50,12 @@ const profileOpen = ref(false);
 
       <div class="day-panel__grid">
         <div class="day-panel__column">
-          <DayCalendar v-model="selectedDate" />
+          <DayCalendar v-model="selectedDate" :allow-future-dates="profile.allowFutureDates" />
           <DailyOutlook :selected-date="selectedDate" :profile="profile" class="day-panel__outlook" />
         </div>
         <div class="day-panel__column">
           <HabitsPanel :key="revision" :selected-date="selectedDate" :user-data="userData" />
-          <TarotPanel class="day-panel__tarot" />
+          <TarotPanel :key="revision" :selected-date="selectedDate" :user-data="userData" class="day-panel__tarot" />
         </div>
       </div>
     </section>

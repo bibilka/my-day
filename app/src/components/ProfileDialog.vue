@@ -10,6 +10,7 @@ const dialog = ref(null);
 const dateInput = ref(null);
 const birthDate = ref(props.profile?.birthDate ?? '');
 const interests = ref([...(props.profile?.interests ?? [])]);
+const allowFutureDates = ref(props.profile?.allowFutureDates ?? false);
 const error = ref('');
 const saveError = ref('');
 const replaceConfirmed = ref(false);
@@ -29,11 +30,11 @@ function submitProfile() {
   }
 
   if (props.storageBlocked || (props.loadError && !replaceConfirmed.value)) {
-    saveError.value = 'Сначала устраните ошибку чтения или подтвердите пересоздание профиля и сброс привычек.';
+    saveError.value = 'Сначала устраните ошибку чтения или подтвердите пересоздание профиля и сброс привычек и результатов карты и кубика.';
     return;
   }
 
-  const profile = { birthDate: birthDate.value, interests: [...interests.value] };
+  const profile = { birthDate: birthDate.value, interests: [...interests.value], allowFutureDates: allowFutureDates.value };
   saveError.value = props.saveProfile(profile, replaceConfirmed.value);
 
   if (saveError.value) {
@@ -67,7 +68,7 @@ onMounted(() => {
           <button v-if="storageBlocked" class="profile__secondary" type="button" @click="$emit('reload')">Повторить чтение</button>
           <label v-if="!storageBlocked">
             <input v-model="replaceConfirmed" type="checkbox">
-            Пересоздать профиль и удалить прежние привычки и отметки
+            Пересоздать профиль и удалить привычки, отметки и результаты карты и кубика
           </label>
         </div>
         <section class="profile__section" aria-labelledby="profile-birth-title">
@@ -91,6 +92,15 @@ onMounted(() => {
               <span>{{ topic.name }}</span>
             </label>
           </div>
+        </section>
+
+        <section v-if="birthDetails" class="profile__section" aria-labelledby="profile-calendar-title">
+          <h3 id="profile-calendar-title">Календарь</h3>
+          <label class="profile__setting">
+            <input v-model="allowFutureDates" type="checkbox" role="switch" aria-describedby="profile-calendar-note">
+            <span>Разрешить выбор будущих дат</span>
+          </label>
+          <p id="profile-calendar-note" class="profile__subtitle">Открывает будущие дни для привычек, настроя, гороскопа, карты и кубика. При отключении данные будущих дней не удаляются.</p>
         </section>
 
         <section v-if="hasRatings" class="profile__section" aria-labelledby="profile-adaptation-title">
@@ -245,6 +255,27 @@ h3 {
   padding: 6px 16px;
   border-radius: 8px;
   background: var(--color-primary-light);
+}
+
+.profile__setting {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  margin-top: 12px;
+  cursor: pointer;
+}
+
+.profile__setting input {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  accent-color: var(--color-primary);
+}
+
+.profile__setting input:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 3px;
 }
 
 .profile__interests {

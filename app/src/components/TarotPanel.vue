@@ -1,39 +1,71 @@
 <script setup>
-import { computed, nextTick, ref } from 'vue';
+import { computed, nextTick, ref, toRef, watch } from 'vue';
 import TarotSourcesDialog from './TarotSourcesDialog.vue';
 import cardBack from '../assets/tarot/back.png';
 import { tarotCards } from '../data/tarotCards';
+import { getTarotReading } from '../tarot/tarot';
+import { useTarot } from '../tarot/useTarot';
+import { isAvailableDate, parseDate } from '../utils/calendarDate';
 
-const dateLabel = new Date().toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
-const stage = ref('closed');
+const props = defineProps({ selectedDate: { type: String, required: true }, userData: { type: Object, required: true } });
+const { reading, stage, drawCard, rollDice: saveDice } = useTarot(props.userData, toRef(props, 'selectedDate'));
+const { blocked, reload } = props.userData;
+const allowFutureDates = computed(() => props.userData.state.value.profile?.allowFutureDates === true);
+const dateLabel = computed(() => parseDate(props.selectedDate).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }));
 const sourcesOpen = ref(false);
 const rollButton = ref(null);
 const resultHeading = ref(null);
+const error = ref('');
+// Скрытые состояния резервируют место; пример не выбирается и не сохраняется.
+const preview = computed(() => getTarotReading({ cardId: reading.value?.id ?? tarotCards[0].id, dice: reading.value?.dice ?? 2 }));
+const dicePoints = {
+  1: [[12, 12]],
+  2: [[7.5, 7.5], [16.5, 16.5]],
+  3: [[7.5, 16.5], [12, 12], [16.5, 7.5]],
+  4: [[7.5, 7.5], [16.5, 7.5], [7.5, 16.5], [16.5, 16.5]],
+  5: [[7.5, 7.5], [16.5, 7.5], [12, 12], [7.5, 16.5], [16.5, 16.5]],
+  6: [[7.5, 7], [16.5, 7], [7.5, 12], [16.5, 12], [7.5, 17], [16.5, 17]],
+};
 
-const selectedCard = ref(null);
-// До открытия пример используется только для резервирования места в скрытых состояниях.
-const preview = computed(() => ({ ...(selectedCard.value ?? tarotCards[0]), dice: 3, clarification: 'Рост и продвижение' }));
+watch(() => props.selectedDate, () => {
+  error.value = '';
+});
 
 async function openCard() {
-  if (stage.value !== 'closed') {
+  error.value = '';
+
+  if (!drawCard()) {
+    error.value = props.userData.storageError.value;
     return;
   }
 
-  selectedCard.value = tarotCards[Math.floor(Math.random() * tarotCards.length)];
-  stage.value = 'card';
+  const date = props.selectedDate;
   await nextTick();
-  rollButton.value.focus();
+
+  if (date === props.selectedDate) {
+    rollButton.value?.focus();
+  }
 }
 
 async function rollDice() {
-  stage.value = 'complete';
+  error.value = '';
+
+  if (!saveDice()) {
+    error.value = props.userData.storageError.value;
+    return;
+  }
+
+  const date = props.selectedDate;
   await nextTick();
-  resultHeading.value.focus();
+
+  if (date === props.selectedDate) {
+    resultHeading.value?.focus();
+  }
 }
 </script>
 
 <template>
-  <section class="tarot" aria-labelledby="tarot-title">
+  <section v-if="isAvailableDate(selectedDate, allowFutureDates)" class="tarot" aria-labelledby="tarot-title">
     <header class="tarot__header">
       <svg class="tarot__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <rect x="4" y="3" width="13" height="17" rx="2" transform="rotate(-10 10.5 11.5)" />
@@ -50,13 +82,18 @@ async function rollDice() {
       <span>Для развлечения. Не предсказание.</span>
     </p>
 
+    <div v-if="error" class="tarot__error" role="alert">
+      <p>{{ error }}</p>
+      <button class="tarot__sources" type="button" @click="reload">Повторить чтение</button>
+    </div>
+
     <div class="tarot__body">
       <img class="tarot__card" :src="stage === 'closed' ? cardBack : preview.image" :alt="stage === 'closed' ? 'Рубашка карты Таро' : `Карта Таро «${preview.name}»`" width="112" height="168">
 
       <div class="tarot__stages" aria-live="polite">
         <div class="tarot__stage" :class="{ 'tarot__stage--active': stage === 'closed' }" :aria-hidden="stage !== 'closed'">
           <p class="tarot__intro">Начните с выбора карты.</p>
-          <button class="tarot__button" type="button" @click="openCard">
+          <button class="tarot__button" type="button" :disabled="blocked || stage !== 'closed'" @click="openCard">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">
               <rect x="4" y="3" width="13" height="17" rx="2" transform="rotate(-10 10.5 11.5)" />
               <path d="m18 5 3 1-3 16-11-2" />
@@ -79,8 +116,8 @@ async function rollDice() {
         <div class="tarot__stage" :class="{ 'tarot__stage--active': stage === 'card' }" :aria-hidden="stage !== 'card'">
           <h3>{{ preview.name }}</h3>
           <p class="tarot__meaning">{{ preview.meaning }}</p>
-          <p class="tarot__opened">Карта открыта.</p>
-          <button ref="rollButton" class="tarot__button" type="button" @click="rollDice">
+          <p class="tarot__opened">Карта сохранена для выбранной даты.</p>
+          <button ref="rollButton" class="tarot__button" type="button" :disabled="blocked || stage !== 'card'" @click="rollDice">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
               <rect x="3" y="3" width="18" height="18" rx="4" />
               <circle cx="7.5" cy="7.5" r="0.8" fill="currentColor" />
@@ -99,9 +136,7 @@ async function rollDice() {
           <p class="tarot__result">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
               <rect x="3" y="3" width="18" height="18" rx="4" />
-              <circle cx="7.5" cy="16.5" r="1" fill="currentColor" />
-              <circle cx="12" cy="12" r="1" fill="currentColor" />
-              <circle cx="16.5" cy="7.5" r="1" fill="currentColor" />
+              <circle v-for="(point, index) in dicePoints[preview.dice] ?? []" :key="index" :cx="point[0]" :cy="point[1]" r="1" fill="currentColor" />
             </svg>
             <span>{{ preview.dice }} — {{ preview.clarification }}</span>
           </p>
@@ -178,6 +213,12 @@ h2 {
   height: 20px;
   flex-shrink: 0;
   color: #D97706;
+}
+
+.tarot__error {
+  margin-bottom: 12px;
+  color: var(--color-danger);
+  font-size: 14px;
 }
 
 .tarot__body {

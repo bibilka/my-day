@@ -4,10 +4,11 @@ import HabitHistoryDialog from './HabitHistoryDialog.vue';
 import HabitDeleteDialog from './HabitDeleteDialog.vue';
 import { habitLimit, habitNameLimit } from '../habits/habits';
 import { useHabits } from '../habits/useHabits';
-import { parseDate } from '../utils/calendarDate';
+import { isAvailableDate, parseDate } from '../utils/calendarDate';
 
 const props = defineProps({ selectedDate: { type: String, required: true }, userData: { type: Object, required: true } });
 const { habits, completions, storageError, blocked, reload, add, remove, setCompleted } = useHabits(props.userData);
+const allowFutureDates = computed(() => props.userData.state.value.profile?.allowFutureDates === true);
 const dateLabel = computed(() => parseDate(props.selectedDate).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }));
 const habitRows = computed(() => habits.value.map((habit) => ({ ...habit, completed: (completions.value[habit.id] ?? []).includes(props.selectedDate) })));
 const limitReached = computed(() => habits.value.length >= habitLimit);
@@ -81,7 +82,7 @@ function reloadHabits() {
 </script>
 
 <template>
-  <section class="habits" aria-labelledby="habits-title">
+  <section v-if="isAvailableDate(selectedDate, allowFutureDates)" class="habits" aria-labelledby="habits-title">
     <header class="habits__header">
       <svg class="habits__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <circle cx="12" cy="12" r="9" />
@@ -138,7 +139,7 @@ function reloadHabits() {
 
     <p v-if="limitReached" id="habits-limit-note" class="habits__limit-note" role="status">Можно добавить не больше {{ habitLimit }} привычек.</p>
 
-    <HabitHistoryDialog v-if="activeHabit" :habit="activeHabit" :selected-date="selectedDate" :completed-dates="completions[activeHabit.id] ?? []" @close="activeHabit = null" />
+    <HabitHistoryDialog v-if="activeHabit" :habit="activeHabit" :selected-date="selectedDate" :allow-future-dates="allowFutureDates" :completed-dates="completions[activeHabit.id] ?? []" @close="activeHabit = null" />
     <HabitDeleteDialog v-if="habitToDelete" :habit-name="habitToDelete.name" :error="storageError" @close="habitToDelete = null" @confirm="deleteHabit" />
   </section>
 </template>

@@ -1,6 +1,6 @@
 import { computed } from 'vue';
 import { createHabitId, habitLimit, validateHabitName } from './habits';
-import { formatDate, parseDate } from '../utils/calendarDate';
+import { formatDate, isAvailableDate } from '../utils/calendarDate';
 
 export function useHabits(userData) {
   const { state, storageError, blocked, reload, commit } = userData;
@@ -37,8 +37,8 @@ export function useHabits(userData) {
   function setCompleted(id, date, completed) {
     const habit = state.value.habits.find((item) => item.id === id);
 
-    if (!habit || !parseDate(date)) {
-      storageError.value = 'Не удалось изменить отметку: привычка не найдена или дата некорректна.';
+    if (!habit || !isAvailableDate(date, state.value.profile?.allowFutureDates)) {
+      storageError.value = 'Не удалось изменить отметку: привычка не найдена или дата недоступна.';
       return false;
     }
 
