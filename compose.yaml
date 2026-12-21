@@ -5,22 +5,34 @@ services:
     build:
       context: .
       target: web
+    restart: unless-stopped
     ports:
-      - "127.0.0.1:8080:80"
+      - "${HTTP_BIND_ADDRESS:-127.0.0.1}:${HTTP_PORT:-8080}:80"
     volumes:
       - ./app/dist:/usr/share/nginx/html:ro
     depends_on:
       - app
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   app:
     build:
       context: .
       target: api
+    restart: unless-stopped
     environment:
       NODE_ENV: production
       NEWS_CACHE_DIR: /app/data/news
     volumes:
       - ./data/news:/app/data/news
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   frontend:
     image: node:24.23.0-bookworm-slim
